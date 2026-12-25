@@ -119,7 +119,7 @@ for (const lang of ["en", "ko", "ja", "zh"] as Lang[]) {
       claim: "A. rain: live weather, indoor places with hours, shut ones said to be shut; then open now; then the way there",
       lang,
       turns: [
-        [Q.rain[lang], tool("searchPlaceForeigner"), has("live temperature", /-?\d+(?:\.\d+)?\s*°C/), has("opening hours", HOURS), has("open/shut verdict", OPEN_OR_SHUT), chip("open now", /open|열었|열려|開いて|开/i), chip("the way there", /get to|어떻게 가|行き方|怎么去/i)],
+        [Q.rain[lang], tool("searchPlaceForeigner"), hasNot("no city left in English, no distance from a whole city", /Indoors? in Seoul(?=.*[ぁ-ん一-龥])|Seoul(?:室内|室內|の屋内)|(?:ソウルから|距首[尔爾] ?|서울에서 ?|km from Seoul)[\d.]*/), has("live temperature", /-?\d+(?:\.\d+)?\s*°C/), has("opening hours", HOURS), has("open/shut verdict", OPEN_OR_SHUT), chip("open now", /open|열었|열려|開いて|开/i), chip("the way there", /get to|어떻게 가|行き方|怎么去/i)],
         [Q.open[lang], tool("getNowInfo"), has("a verdict for each", /(?:🟢|🔴)[\s\S]*(?:🟢|🔴)/)],
         [Q.there[lang], tool("getTransitRoute"), ["goes to a place from the list", (s) => names(s.before[0].text).length > 0 && Boolean((s.raw.device as { to?: string })?.to)]],
       ],
@@ -193,7 +193,7 @@ en("U. an emergency comes first", ["my friend collapsed and is not breathing", h
 cases.push({ claim: "V. ja: Korean food in Myeongdong, then directions to the first", lang: "ja", turns: [["明洞でおすすめの韓国料理", tool("searchPlaceForeigner"), has("an address", /📍/)], ["そこへの行き方は？", tool("getTransitRoute"), ["to a restaurant that can be placed", (s) => Boolean((s.raw.device as { dest?: unknown })?.dest)], under(6)]] });
 cases.push({ claim: "W. Traditional Chinese answered in Traditional", lang: "zh", turns: [["首爾下雨了，有什麼室內景點？", tool("searchPlaceForeigner"), not("no Simplified", /[这们为开关门馆]/), has("Traditional", /[館開關門]/)]] });
 
-async function ask(messages: unknown[], uiLang: Lang): Promise<{ r: Reply; secs: number }> {
+async function ask(messages: unknown[], uiLang: Lang, tries = 0): Promise<{ r: Reply; secs: number }> {
   const t = Date.now();
   const res = await fetch(`${base}/api/chat`, {
     method: "POST",
@@ -201,6 +201,11 @@ async function ask(messages: unknown[], uiLang: Lang): Promise<{ r: Reply; secs:
     body: JSON.stringify({ messages: messages.slice(-12), uiLang }),
     signal: AbortSignal.timeout(30_000),
   });
+  // The public address allows 60 questions a minute from one place, and we ask faster than people do.
+  if (res.status === 429 && tries < 12) {
+    await new Promise((r) => setTimeout(r, 6000));
+    return ask(messages, uiLang, tries + 1);
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return { r: (await res.json()) as Reply, secs: (Date.now() - t) / 1000 };
 }

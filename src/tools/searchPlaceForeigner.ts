@@ -56,7 +56,7 @@ const RETRY: Choice[] = [
 ];
 
 // City names (don't name them in a "get to {x}?" chip — the user is already in the city).
-const SEARCH_CITY_RE = /^(seoul|busan|jeju|incheon|daegu|daejeon|gwangju|ulsan|gyeongju|jeonju|gangneung|sokcho|suwon|서울|부산|제주|인천|대구|대전|광주|울산|경주|전주|강릉|속초|수원)$/i;
+const SEARCH_CITY_RE = /^(seoul|busan|jeju|incheon|daegu|daejeon|gwangju|ulsan|gyeongju|jeonju|gangneung|sokcho|suwon|서울|부산|제주|인천|대구|대전|광주|울산|경주|전주|강릉|속초|수원|ソウル|首尔|首爾|釜山|プサン|済州|济州|濟州|チェジュ|仁川|大邱|大田|光州|蔚山|慶州|庆州|全州|江陵|束草|水原)(?:市)?$/i;
 
 /** Contextual follow-up chips for a result list — name the area when we know it
  *  (like getAreaGuide), and refer to "one of these" for the list. `areaLabel` is the
@@ -324,7 +324,7 @@ function withinReach<T extends { mapx?: number; mapy?: number }>(
  * place stated plainly is worse than admitting the search found nothing.
  */
 /** City names, in the languages a visitor types them in. */
-const A_WHOLE_CITY = /\b(seoul|busan|jeju|incheon|daegu|daejeon|gwangju|gyeongju|ulsan)\b|서울|부산|제주|인천|대구|경주/i;
+const A_WHOLE_CITY = /\b(seoul|busan|jeju|incheon|daegu|daejeon|gwangju|gyeongju|ulsan)\b|서울|부산|제주|인천|대구|경주|ソウル|首尔|首爾|釜山|済州|济州|濟州|仁川|大邱|慶州|庆州/i;
 
 /**
  * A point to hold results near, when the traveller named somewhere small.

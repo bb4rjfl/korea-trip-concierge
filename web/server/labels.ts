@@ -70,6 +70,17 @@ const DAY: Record<Target, string[]> = {
 };
 const EN_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const PHRASES: [RegExp, Record<Target, string>][] = [
+  [/(?<=☔ \*\*Indoors in )Seoul(?=\*\*)/g, { ko: "서울", ja: "ソウル", zh: "首尔" }],
+  [/(?<=☔ \*\*Indoors in )Busan(?=\*\*)/g, { ko: "부산", ja: "釜山", zh: "釜山" }],
+  [/(?<=☔ \*\*Indoors in )Jeju(?=\*\*)/g, { ko: "제주", ja: "済州", zh: "济州" }],
+  [/(?<=☔ \*\*Indoors in )Incheon(?=\*\*)/g, { ko: "인천", ja: "仁川", zh: "仁川" }],
+  [/(?<=☔ \*\*Indoors in )Daegu(?=\*\*)/g, { ko: "대구", ja: "大邱", zh: "大邱" }],
+  [/(?<=☔ \*\*Indoors in )Daejeon(?=\*\*)/g, { ko: "대전", ja: "大田", zh: "大田" }],
+  [/(?<=☔ \*\*Indoors in )Gwangju(?=\*\*)/g, { ko: "광주", ja: "光州", zh: "光州" }],
+  [/(?<=☔ \*\*Indoors in )Gyeongju(?=\*\*)/g, { ko: "경주", ja: "慶州", zh: "庆州" }],
+  [/(?<=☔ \*\*Indoors in )Jeonju(?=\*\*)/g, { ko: "전주", ja: "全州", zh: "全州" }],
+  [/(?<=☔ \*\*Indoors in )Gangneung(?=\*\*)/g, { ko: "강릉", ja: "江陵", zh: "江陵" }],
+  [/(?<=☔ \*\*Indoors in )Suwon(?=\*\*)/g, { ko: "수원", ja: "水原", zh: "水原" }],
   [/_☔ Rain plan — every stop is indoors or under a roof\._/g, { ko: "_☔ 비 오는 날 일정 — 모든 곳이 실내거나 지붕이 있어요._", ja: "_☔ 雨の日プラン — すべて屋内か屋根のある場所です。_", zh: "_☔ 雨天行程 — 每一站都在室内或有顶棚。_" }],
   [/ · _Korean BBQ_/g, { ko: " · _고기구이_", ja: " · _韓国焼肉_", zh: " · _韩式烤肉_" }],
   [/ · _BBQ Joint_/g, { ko: " · _고기구이_", ja: " · _焼肉_", zh: " · _烤肉_" }],
