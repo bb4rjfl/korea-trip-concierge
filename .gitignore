@@ -22,6 +22,7 @@ biz-local/
 # the baseline scores are.
 eval/last-run.md
 eval/.embeddings.json
+eval/.llm-spend.json
 
 # ODsay responses cached by scripts/build-regional-subway.ts
 scripts/.cache/

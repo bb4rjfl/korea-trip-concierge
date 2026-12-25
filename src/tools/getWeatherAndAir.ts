@@ -168,7 +168,7 @@ export const getWeatherAndAir: ToolDef = {
     const t = weather?.tomorrow;
     if (t && (t.maxC != null || t.sky)) {
       const parts: string[] = [];
-      if (t.minC != null && t.maxC != null) parts.push(`${t.minC}–${t.maxC}°C`);
+      if (t.minC != null && t.maxC != null) parts.push(`${t.minC} ~ ${t.maxC}°C`);
       else if (t.maxC != null) parts.push(`up to ${t.maxC}°C`);
       if (t.sky) parts.push(t.sky);
       if (t.precip) parts.push(`☔ ${t.precip}`);

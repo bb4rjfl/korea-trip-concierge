@@ -15,8 +15,10 @@
  * subway graph, and reads a train board every visitor gets the same copy of.
  *
  * Shared by the server (which writes these) and the web client (which runs
- * them), so it imports nothing.
+ * them), so it imports nothing but the shape of a bus list.
  */
+
+import type { BusReach } from "./busPick.js";
 
 /** What to ask Kakao Local for: a category code (PM9 pharmacy, CS2 convenience…) or a Korean keyword. */
 export interface KakaoQuery {
@@ -48,7 +50,9 @@ export type NearbyNeed =
   | "cafe"
   | "shopping"
   | "stay"
-  | "toilet";
+  | "toilet"
+  /** A bit of each: convenience store, pharmacy, bank. */
+  | "essentials";
 
 /** Shops and services around the traveller, from Kakao's own directory. */
 export interface NearbyTask {
@@ -62,6 +66,8 @@ export interface NearbyTask {
   order: "distance" | "popular";
   /** Only a 약국 sells medicine — Olive Young is filed under pharmacy too, and is not one. */
   pharmacyOnly?: boolean;
+  /** At most this many from each query, so one kind does not fill the list. */
+  perQuery?: number;
   /** For a utility, the cafés and restaurants a keyword search drags in are noise. */
   noFood?: boolean;
   /** The Korean word to search a map app for, when the directory cannot be reached. */
@@ -93,6 +99,15 @@ export interface RouteTask {
   access?: string;
   /** Up a mountain or long steps: never offered as a flat walk, however close in a straight line. */
   climb?: boolean;
+  /** Somewhere the traveller named to us — so "by bus instead?" can be asked of the server. */
+  named?: true;
+  /** They asked for this one: "no bus?", "by subway". */
+  mode?: "bus" | "subway";
+  /**
+   * Every bus that stops at the destination and where it comes from — the same
+   * list for anyone going there. The phone picks the stop to walk to.
+   */
+  buses?: BusReach;
   /** Anything that must lead the card — the ambulance number, when the question was an emergency. */
   tip?: string;
 }

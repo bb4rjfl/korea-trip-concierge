@@ -25,7 +25,7 @@ import { cleanTitle, tourUrl, type Lang, type TourApiResponse } from "./tourapi.
  * the content type, and whether it has a photo — the listings with photos are,
  * almost without exception, the ones worth walking to.
  */
-export type SightRow = [id: string, title: string, lat5: number, lng5: number, type: number, photo: 0 | 1];
+export type SightRow = [id: string, title: string, lat5: number, lng5: number, type: number, photo: 0 | 1, medical?: 1];
 
 export interface SightsFile {
   lang: Lang;
@@ -50,6 +50,20 @@ const PAGE = 1000;
  * and it is more than an hour old, never on a timer.
  */
 const MAX_AGE_MS = 60 * 60_000;
+
+/**
+ * Filed as attractions and not something to go and see.
+ *
+ * "Other Medical Tourism" (EX050800, once A02020500) is clinics and the agencies
+ * that book them. Around Gangnam Station it is 70 of the 72 attractions listed,
+ * so "what's around me" answered with Mediwin Co., Ltd. and an eye clinic. The
+ * board's own code says which these are; the first attempt looked for "clinic"
+ * in the name, and companies are not called that. Only that one code: its
+ * siblings under EX05 are hot springs, jjimjilbang and spas.
+ */
+export function isMedical(it: { lclsSystm3?: string; cat3?: string }): boolean {
+  return it.lclsSystm3 ? it.lclsSystm3 === "EX050800" : it.cat3 === "A02020500";
+}
 
 interface Built {
   at: number;
@@ -76,7 +90,9 @@ function parseRows(json: TourApiResponse, type: number): SightRow[] {
     // because it is what the sign and the taxi driver say.
     const title = cleanTitle(it.title, "ko");
     if (!it.contentid || !title) continue;
-    rows.push([it.contentid, title, Math.round(lat * 1e5), Math.round(lng * 1e5), type, it.firstimage ? 1 : 0]);
+    const row: SightRow = [it.contentid, title, Math.round(lat * 1e5), Math.round(lng * 1e5), type, it.firstimage ? 1 : 0];
+    if (isMedical(it)) row.push(1);
+    rows.push(row);
   }
   return rows;
 }

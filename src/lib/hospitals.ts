@@ -1,7 +1,7 @@
 /**
  * "A hospital where they speak English" — named, not just a hotline.
  *
- * The emergency card leads with 119/1339/1330, which is right for a crisis. But a
+ * The emergency card leads with 119/1330, which is right for a crisis. But a
  * visitor asking, calmly, for an English-speaking hospital wants a name and a
  * neighbourhood to go to. These large hospitals run dedicated International
  * Health Centers for foreign patients — a stable, checkable fact. Phone numbers
@@ -90,7 +90,7 @@ export function hospitalCard(text: string): string {
     "",
     ...c.hospitals.map((h) => `- ${h}`),
     "",
-    "📞 To be connected or interpreted: call **1339** (free, English — medical advice + nearest suitable ER) or **1330** (24-hour Korea Travel Hotline — 3-way medical interpretation, and it can help you phone a clinic).",
+    "📞 To be connected or interpreted: call **1330** (24-hour Korea Travel Hotline — 3-way medical interpretation, and it can help you phone a clinic). **119** also tells you the nearest open ER, with interpretation.",
     "🚑 A life-threatening emergency is different — dial **119** for a free ambulance (interpretation available).",
     "",
     "_Bring your medicines' **generic names** and your **passport**; the big hospitals take foreign cards._",

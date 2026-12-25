@@ -3,7 +3,19 @@ import { SERVICE_NAME } from "../lib/constants.js";
 import { ok, fail, notConnected } from "../lib/responses.js";
 import { hasKey } from "../lib/env.js";
 import { trackBus, resolveCityCode } from "../lib/sources/tago.js";
-import { trackSeoulBus, getSeoulBusPositions, type SeoulBusPosResult } from "../lib/sources/seoul.js";
+import {
+  trackSeoulBus,
+  getSeoulBusPositions,
+  routesServing,
+  stopIsCalled,
+  type BusAtStop,
+  type BusEta,
+  type SeoulBusPosResult,
+  type SeoulStop,
+} from "../lib/sources/seoulBus.js";
+import { busStopLabel } from "../lib/stopLabel.js";
+import { walkMinutes } from "../lib/stationPlan.js";
+import { geocode } from "./getTransitRoute.js";
 import { romanizeText } from "../lib/romanize.js";
 import type { Choice } from "../lib/footer.js";
 import type { ToolDef } from "./types.js";
@@ -26,50 +38,82 @@ const CHOICES: Choice[] = [
   { emoji: "🗺️", cmdEn: "Route after I get off", descEn: "directions from the drop-off stop" },
 ];
 
-// Seoul per-stop footer: also lets the rider see every bus on the route (positions mode).
-const SEOUL_CHOICES: Choice[] = [
-  { emoji: "🔄", cmdEn: "Refresh", cmdKo: "다시 확인", descEn: "update live position" },
-  { emoji: "🚍", cmdEn: "Where are all the buses on this route?", descEn: "every bus, live" },
-  { emoji: "🗺️", cmdEn: "Route after I get off", descEn: "directions from the drop-off stop" },
-];
-
-// Seoul positions-mode footer: pivot to per-stop countdown or to routing.
-const SEOUL_POS_CHOICES: Choice[] = [
-  { emoji: "🔄", cmdEn: "Refresh", cmdKo: "다시 확인", descEn: "update live positions" },
-  { emoji: "🎯", cmdEn: "Count down to my stop", descEn: "tell me your drop-off stop" },
-  { emoji: "🗺️", cmdEn: "Plan a transit route instead", descEn: "subway/bus directions" },
-];
-
 const RETRY: Choice[] = [
   { emoji: "🔄", cmdEn: "Refresh", cmdKo: "다시 확인", descEn: "try the live lookup again" },
   { emoji: "🚇", cmdEn: "Plan a transit route instead", descEn: "subway/bus directions" },
 ];
 
-/** Render Seoul route-position mode (every bus on the route, by section order). */
-function renderSeoulPositions(r: Extract<SeoulBusPosResult, { status: "ok" }>): string {
-  const CAP = 12;
-  const lines = [`🚌 **Seoul Bus ${r.routeNo} — live positions**`, `_${r.total} ${r.total === 1 ? "bus" : "buses"} running now_`, ""];
-  for (const p of r.positions.slice(0, CAP)) {
-    lines.push(`- 🚌 ${p.lastStopName ? `near **${stopLabel(p.lastStopName)}**` : `section ${p.sectOrd}`}`);
-  }
-  if (r.positions.length > CAP) lines.push(`- …and ${r.positions.length - CAP} more`);
-  lines.push("", "_Tell me your drop-off stop and I'll count down the stops as you ride._");
-  return lines.join("\n");
+/** Stops a visitor is likely to be standing at — offered as buttons when the bus calls there. */
+const WELL_KNOWN: [ko: string, en: string][] = [
+  ["명동", "Myeongdong"],
+  ["홍대입구", "Hongik Univ. Station"],
+  ["강남", "Gangnam Station"],
+  ["서울", "Seoul Station"],
+  ["광화문", "Gwanghwamun Station"],
+  ["종로3가", "Jongno 3-ga Station"],
+  ["동대문", "Dongdaemun Station"],
+  ["이태원", "Itaewon Station"],
+  ["고속터미널", "Express Bus Terminal Station"],
+  ["신사", "Sinsa Station"],
+  ["압구정", "Apgujeong Station"],
+  ["잠실", "Jamsil Station"],
+  ["안국", "Anguk Station"],
+  ["혜화", "Hyehwa Station"],
+  ["신촌", "Sinchon Station"],
+  ["여의도", "Yeouido Station"],
+  ["건대입구", "Konkuk Univ. Station"],
+];
+
+/** Buttons for the next arrivals at places people actually wait, on this route. */
+function stopChips(bus: string, stops: SeoulStop[], except = ""): Choice[] {
+  return WELL_KNOWN.filter(
+    ([ko, en]) => en !== except && stops.some((s) => stopIsCalled(s.name, `${ko}역`) || (ko === "명동" && stopIsCalled(s.name, "명동"))),
+  )
+    .slice(0, 2)
+    .map(([, en]) => ({ emoji: "🚏", cmdEn: `When does bus ${bus} come to ${en}?`, descEn: "next arrivals there" }));
 }
 
-/** Stop label a visitor can act on: romanized for reading, Korean for matching
- *  the sign at the stop (the tool asks them to match it — so we must show it). */
-function stopLabel(korean: string): string {
-  const roman = romanizeText(korean);
-  return roman && roman !== korean ? `${roman} (${korean})` : korean;
+function etaLine(e: BusEta): string {
+  const when = e.soon ? "**arriving now**" : `**${e.minutes} min**`;
+  const away = e.stops > 0 ? ` (${e.stops} ${e.stops === 1 ? "stop" : "stops"} away)` : "";
+  return `${when}${away}${e.last ? " — **last bus today**" : ""}`;
+}
+
+/** One direction at one stop, in a line. */
+function arrivalLine(a: BusAtStop): string {
+  const toward = a.stop.toward ? `toward **${busStopLabel(a.stop.toward)}**` : "this direction";
+  const hours = a.stop.first && a.stop.last ? ` First bus here ${a.stop.first}, last ${a.stop.last}.` : "";
+  const now =
+    a.next.length > 0
+      ? a.next.map(etaLine).join(", then ")
+      : a.state === "ended"
+        ? `finished for today.${hours}`
+        : a.state === "waiting"
+          ? "the next bus has not left the terminus yet."
+          : `no live arrival is showing.${hours}`;
+  return `- ${toward}: ${now}\n  🚏 stop **${busStopLabel(a.stop.name)}** · stop no. ${a.stop.arsId}`;
+}
+
+/** Every bus on the route, by which way it is going. */
+function renderPositions(r: Extract<SeoulBusPosResult, { status: "ok" }>): string {
+  const lines = [`🚌 **Seoul Bus ${r.routeNo}** — ${r.total} ${r.total === 1 ? "bus" : "buses"} running now`, ""];
+  for (const d of r.byDirection) {
+    // Two buses at one stop are one place on the map.
+    const places = [...new Set(d.at.map((s) => busStopLabel(s.name)))];
+    const shown = places.slice(0, 5).map((p) => `  - ${p}`);
+    lines.push(`Toward **${busStopLabel(d.toward)}** — ${d.at.length} ${d.at.length === 1 ? "bus" : "buses"}, now near:`, ...shown);
+    if (places.length > shown.length) lines.push(`  - and ${places.length - shown.length} more places`);
+  }
+  lines.push("", "**Which stop are you waiting at?** Tell me and I'll say when the next one gets there.");
+  return lines.join("\n");
 }
 
 export const trackBusArrival: ToolDef = {
   name: "trackBusArrival",
   description:
-    "Tracks a specific Korean city bus in real time. With a drop-off stop: how many stops remain until you " +
-    "get off, with an English heads-up. By route number alone (Seoul): the live position of every bus on that " +
-    "route. Query-based (refresh to update). " +
+    "Real-time arrivals for one Korean city bus the traveller names by number. With a stop: when it next comes " +
+    "there, both directions. Number alone (Seoul): where every bus on the route is now. Only for a bus number the " +
+    "traveller gave — to find WHICH bus goes somewhere, use getTransitRoute with mode 'bus'. " +
     `Part of ${SERVICE_NAME}.`,
   inputSchema: {
     busNumber: z.string().describe("Bus route number, e.g. '143'."),
@@ -79,7 +123,7 @@ export const trackBusArrival: ToolDef = {
     dropOffStop: z
       .string()
       .optional()
-      .describe("The stop where you want to get off — gives stops-remaining. Omit (Seoul) for all live bus positions on the route."),
+      .describe("The stop the traveller asks about — where they are waiting, or getting off. Only one they named. Omit for all buses on the route."),
     currentStop: z.string().optional().describe("Optional current stop to measure from."),
   },
   annotations: {
@@ -102,81 +146,63 @@ export const trackBusArrival: ToolDef = {
       );
     }
 
-    // Seoul isn't in TAGO — use its own TOPIS real-time feed (src/lib/sources/seoul.ts).
+    // Seoul isn't in TAGO — it has its own feed (src/lib/sources/seoulBus.ts).
     if (isSeoul(city)) {
-      // Route-position mode (parallels subway line mode): a bus number but no
-      // drop-off stop → show every bus running the route right now.
-      if (!stop.trim()) {
-        try {
-          const r = await getSeoulBusPositions(bus);
-          if (r.status === "route_not_found") {
-            return fail(
-              `I couldn't find Seoul bus "${bus}"`,
-              "Check the bus number (e.g. '143', '4211', 'N16'), or tap **Plan a transit route** and I'll pick the buses for you.",
-              RETRY,
-            );
-          }
-          if (r.status === "no_buses") {
-            return fail(
-              `No buses are running on Seoul bus ${bus} right now`,
-              "It may be outside service hours or between runs. Tap Refresh in a moment, or plan a transit route instead.",
-              RETRY,
-            );
-          }
-          return ok(renderSeoulPositions(r), SEOUL_POS_CHOICES);
-        } catch {
-          return fail(
-            "Couldn't reach the Seoul bus service",
-            "The Seoul real-time bus source didn't respond in time. Tap Refresh to try again.",
-            RETRY,
-          );
-        }
-      }
-      try {
-        const r = await trackSeoulBus(bus, stop);
-        if (r.status === "route_not_found") {
-          return fail(
-            `I couldn't find Seoul bus "${bus}"`,
-            "Check the bus number (e.g. '143', '4211', 'N16'), or tap **Plan a transit route** and I'll pick the buses for you.",
-            RETRY,
-          );
-        }
-        if (r.status === "stop_not_found") {
-          return fail(
-            `I couldn't find a stop named "${stop}" on Seoul bus ${bus}`,
-            "Try the name as it appears on the stop sign (Korean or romanized), or plan a transit route instead and I'll choose the stops for you.",
-            RETRY,
-          );
-        }
-        if (r.status === "no_arrival") {
-          const avail = r.available.length
-            ? `\n\n🚌 Buses showing at **${romanizeText(r.stopName)}** now: **${r.available.slice(0, 12).join(", ")}**.`
-            : "";
-          return fail(
-            `Bus ${bus} isn't showing at ${stop} right now`,
-            `I found the stop on the route, but bus **${bus}** has no live arrival there now — it may be between runs or finished for the night.${avail}`,
-            RETRY,
-          );
-        }
-        const { arrival } = r;
-        const stopsWord = arrival.stopsRemaining === 1 ? "stop" : "stops";
-        const body = [
-          `🚌 **Seoul Bus ${arrival.routeNo} → ${stop}**`,
-          "",
-          arrival.soon
-            ? "🛑 **Arriving now — get ready to get off!**"
-            : `Currently **${arrival.stopsRemaining} ${stopsWord} away**${arrival.etaMinutes ? `, about **${arrival.etaMinutes} min**` : ""}.`,
-          arrival.stopsRemaining > 1 ? "Tap **Refresh** as you ride to keep it live." : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
-        return ok(body, SEOUL_CHOICES);
-      } catch {
-        return fail(
-          "Couldn't reach the Seoul bus service",
-          "The Seoul real-time bus source didn't respond in time. Tap Refresh to try again.",
-          RETRY,
+      const notFound = (similar: string[]) =>
+        fail(
+          `I couldn't find Seoul bus "${bus}"`,
+          similar.length
+            ? `There is no route with exactly that number. Did you mean **${similar.join("**, **")}**?`
+            : "Check the number on the front of the bus (e.g. 143, 4211, N16).",
+          [
+            ...similar.slice(0, 2).map((n) => ({ emoji: "🚌", cmdEn: `Where is bus ${n} in Seoul right now?`, descEn: "live positions" })),
+            { emoji: "🚇", cmdEn: "Plan a transit route instead", descEn: "subway/bus directions" },
+          ],
         );
+      const refresh: Choice = { emoji: "🔄", cmdEn: "Refresh", cmdKo: "다시 확인", descEn: "update" };
+      try {
+        if (!stop.trim()) {
+          const r = await getSeoulBusPositions(bus);
+          if (r.status === "route_not_found") return notFound(r.similar);
+          const chips = [...stopChips(r.routeNo, r.stops), refresh];
+          if (r.status === "no_buses") {
+            const hours = r.first && r.last ? ` It runs from about **${r.first}** to **${r.last}**.` : "";
+            return fail(`No ${r.routeNo} buses are on the road right now`, `The route is not running at this hour.${hours}`, chips);
+          }
+          return ok(renderPositions(r), chips);
+        }
+
+        const where = await geocode(stop).catch(() => undefined);
+        const r = await trackSeoulBus(bus, stop, where);
+        if (r.status === "route_not_found") return notFound(r.similar);
+        const route: Choice = { emoji: "🚇", cmdEn: `How do I get to ${stop}?`, descEn: "directions" };
+        const all: Choice = { emoji: "🚍", cmdEn: `Where is bus ${r.routeNo} in Seoul right now?`, descEn: "every bus on the route" };
+        if (r.status === "not_served") {
+          const serving = where ? await routesServing(where).catch((): string[] => []) : [];
+          const near =
+            r.nearest && r.nearest.m < 3000
+              ? `The closest it comes is **${busStopLabel(r.nearest.stop.name)}**, about ${r.nearest.m} m away (${walkMinutes(r.nearest.m)} min on foot).`
+              : "";
+          const others = serving.length ? `Buses that do stop at ${stop}: **${serving.slice(0, 12).join(", ")}**.` : "";
+          return fail(`Bus ${r.routeNo} doesn't stop at ${stop}`, [near, others].filter(Boolean).join("\n\n") || "Check the stop's name, or let me plan the trip.", [
+            ...(serving[0] ? [{ emoji: "🚌", cmdEn: `When does bus ${serving[0]} come to ${stop}?`, descEn: "next arrivals there" }] : []),
+            route,
+            all,
+          ]);
+        }
+        const ended = r.at.every((a) => a.state === "ended");
+        return ok(
+          [
+            `🚌 **Bus ${r.routeNo} at ${stop}**${ended ? " — finished for today" : ""}`,
+            ...(r.walkM !== undefined && r.walkM > 60 ? [`_Its stop is about ${r.walkM} m from ${stop}._`] : []),
+            "",
+            ...r.at.map(arrivalLine),
+            ...(r.at.length > 1 ? ["", "_The two directions stop on opposite sides of the road — check the name on the front of the bus._"] : []),
+          ].join("\n"),
+          [refresh, all, route],
+        );
+      } catch {
+        return fail("Couldn't reach the Seoul bus service", "The city's live bus feed didn't answer just now. Tap Refresh to try again.", RETRY);
       }
     }
 

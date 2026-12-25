@@ -36,6 +36,8 @@ function strongPairs(md: string): string {
 }
 
 export function renderMarkdown(md: string): string {
-  const html = marked.parse(strongPairs(md), { async: false }) as string;
+  // Each numbered place starts its own paragraph, or a list of five is one block.
+  const spaced = md.replace(/([^\n])\n(?=\*\*\d+\. )/g, "$1\n\n");
+  const html = marked.parse(strongPairs(spaced), { async: false }) as string;
   return DOMPurify.sanitize(html, { ALLOWED_URI_REGEXP: SAFE_URI });
 }

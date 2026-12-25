@@ -80,7 +80,7 @@ const THEME_RULES: [RegExp, string[]][] = [
   [/mall|department|shopping|duty.?free|백화점|쇼핑/i, ["shopping"]],
   [/cafe|café|dessert|bakery|카페/i, ["cafe"]],
   [/restaurant|cuisine|food|dining|맛집|음식/i, ["food"]],
-  [/bar|pub|club|night|nightlife|주점|야경/i, ["nightlife", "view"]],
+  [/\bbar\b|\bpub\b|jazz club|night|nightlife|주점|야경/i, ["nightlife", "view"]],
   [/observatory|tower|view|전망/i, ["view", "photo"]],
   [/theme ?park|zoo|aquarium|kids|family|테마파크|아쿠아리움/i, ["family", "experience"]],
   [/experience|workshop|class|craft|hanbok|체험|공방/i, ["experience"]],
@@ -99,7 +99,7 @@ function blocksFor(themes: string[]): Spot["blocks"] {
 function themesFor(text: string): string[] {
   const found = new Set<string>();
   for (const [re, ts] of THEME_RULES) if (re.test(text)) ts.forEach((t) => found.add(t));
-  return found.size ? [...found] : ["experience"];
+  return [...found];
 }
 
 function zoneFor(text: string): { zone: string; area: string } {
@@ -153,7 +153,18 @@ const RETAIL_IN_BLURB = /character (?:store|goods|shop)|goods (?:store|shop)|mas
  */
 const EVENT_IN_BLURB = /\bexhibition\b|\bexhibits?\b|on (?:view|display) (?:until|through)|runs? (?:until|through)|pop-?up store|limited-time|기간 한정|전시(?:회|장)?|팝업/i;
 
-function fromSeoul(c: SeoulContent, i: number): Spot | undefined {
+/** What a category says about everything in it. */
+const KIND: Record<string, string[]> = {
+  [VS_CATEGORY.history]: ["history", "photo"],
+  [VS_CATEGORY.nature]: ["nature", "view"],
+  [VS_CATEGORY.market]: ["market", "food"],
+  [VS_CATEGORY.themepark]: ["family", "experience"],
+};
+
+/** Filed under markets, and nobody's afternoon: an arcade of wholesale stalls under a road. */
+const NOT_WORTH_A_TRIP = /underground (?:shopping|arcade)|wholesale|furniture|electronics|\bmall\b|optical|eyewear|\bhair\b|Co\.,? ?Ltd|\b(?:Inc|Corp)\b\.?|\btours?\b/i;
+
+function fromSeoul(c: SeoulContent, i: number, category: string): Spot | undefined {
   const title = (c.title ?? "").trim();
   if (!title || NOT_A_STOP.test(`${title} ${c.categoryPath ?? ""}`)) return undefined;
   if (MEDICAL_ANYWHERE.test(`${title} ${c.summary ?? ""}`)) return undefined;
@@ -164,8 +175,13 @@ function fromSeoul(c: SeoulContent, i: number): Spot | undefined {
   // because the description happened to mention the evening, and it turned up as
   // a couple's dinner stop.
   const label = `${title} ${c.categoryPath ?? ""}`;
-  const byLabel = themesFor(label);
-  const themes = byLabel.length && byLabel[0] !== "experience" ? byLabel : themesFor(`${label} ${c.summary ?? ""}`);
+  if (NOT_WORTH_A_TRIP.test(title)) return undefined;
+  // The markets category also holds flea markets and fashion streets: worth a
+  // look, and not lunch.
+  const lunch = /\bmarket\b|시장/i.test(title) && /food|eat|snack|dish|restaurant|fish|seafood|produce|traditional market/i.test(c.summary ?? "");
+  const kind = category === VS_CATEGORY.market && (!lunch || /flea|fashion|flower|antique|street/i.test(title)) ? ["shopping"] : (KIND[category] ?? []);
+  const themes = [...new Set([...kind, ...themesFor(kind.includes("shopping") ? "" : label)])];
+  if (!themes.length) return undefined;
   const { zone, area } = zoneFor(`${label} ${c.summary ?? ""}`);
   return {
     id: `vs_${c.cid || i}`,
@@ -202,7 +218,12 @@ function fromTour(p: Place, i: number): Spot | undefined {
   const title = (p.title ?? "").trim();
   if (!title || NOT_A_STOP.test(title)) return undefined;
   const hay = `${title} ${p.address ?? ""}`;
-  const themes = themesFor(hay);
+  // The listing says only "attraction", over palaces and tour offices alike. A
+  // place whose name does not say what it is cannot be recommended for anything
+  // — nearly half the pool was such names, filed as "experience", and that is
+  // how an optician's became the evening of a family's day.
+  const themes = themesFor(title);
+  if (!themes.length || NOT_WORTH_A_TRIP.test(title)) return undefined;
   const { zone, area } = zoneFor(hay);
   return {
     id: `ta_${p.contentId ?? i}`,
@@ -363,15 +384,15 @@ async function buildPool(city: string): Promise<{ spots: Spot[]; degraded: boole
       for (const category of [
         VS_CATEGORY.history,
         VS_CATEGORY.nature,
-        VS_CATEGORY.shopping,
-        VS_CATEGORY.experience,
+        // Not shopping or experiences: those list single shops and studios. The
+        // shopping streets worth a day are in the curated spots.
         VS_CATEGORY.market,
         VS_CATEGORY.themepark,
       ]) {
         const batch = await withRetry(() =>
           searchSeoulContent({ category, keyword: "", language: "en", limit: 50 }),
         );
-        batch.forEach((c, i) => add(fromSeoul(c, i)));
+        batch.forEach((c, i) => add(fromSeoul(c, i, category)));
       }
     }
 
@@ -385,7 +406,7 @@ async function buildPool(city: string): Promise<{ spots: Spot[]; degraded: boole
       // first place. Once several sweeps in a row come back with nothing, the
       // key is spent — keep going and we simply burn tomorrow's allowance too.
       if (tourEmpty >= 4) break;
-      for (const category of ["attraction", "culture", "shopping", "food"]) {
+      for (const category of ["attraction", "culture"]) {
         const batch = await withRetry(() =>
           searchPlacesNearby({ ...anchor, radius: 3000, category, limit: 30, language: "en" }),
         );

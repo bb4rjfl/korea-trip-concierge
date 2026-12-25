@@ -1,12 +1,14 @@
 /**
- * Optional LLM intent layer — Gemini function calling over plain REST (no SDK).
- * Env-gated by GEMINI_API_KEY: absent/empty = layer off, the rule router carries
- * everything. ANY failure (timeout, quota, parse) returns null so the caller
+ * Optional LLM intent layer — function calling through the shared client
+ * (src/lib/sources/llmClient.ts). No key, or the day's budget spent = layer off,
+ * and the rule router carries everything. ANY failure returns null so the caller
  * falls back — the LLM is a comprehension booster, never a dependency.
  */
 
 import { CATALOG, type FunctionDeclaration } from "./catalog.js";
-import { geminiGenerate as generateWithFallback } from "../../src/lib/sources/gemini.js";
+import { generate, llmAvailable } from "../../src/lib/sources/llmClient.js";
+import type { Act } from "./followup.js";
+import { wrongLanguage } from "./script.js";
 import type { Lang } from "./router.js";
 
 export interface LlmToolCall {
@@ -23,12 +25,14 @@ export type LlmDecision = LlmToolCall | LlmText;
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
+  /** What an answer was — see followup.ts. */
+  act?: Act;
 }
 
 const LANG_NAMES: Record<Lang, string> = { en: "English", ja: "Japanese", zh: "Chinese (Simplified)", ko: "Korean" };
 
 export function llmEnabled(): boolean {
-  return (process.env.GEMINI_API_KEY ?? "").trim().length > 0;
+  return llmAvailable();
 }
 
 // Trim tool descriptions for the prompt — full MCP descriptions are ~1k chars each.
@@ -48,24 +52,15 @@ function systemInstruction(lang: Lang): string {
     "Pass slot values in the user's own words — tools fuzzy-match names in any language; do not translate or romanize place names yourself.",
     "For search-like tools put the user's full request (minus filler) in `query`, and the neighborhood/area in `area` when mentioned.",
     `When a tool has a 'language' parameter, set it to '${lang}'.`,
-    "If the user's message is a follow-up (e.g. 'what about Busan?'), resolve it against the recent conversation before choosing args.",
+    "If the message is a follow-up, a correction or a change of mind ('what about Busan?', 'no bus?', 'I said Yongsan Station', 'cheaper'), call the tool of the LAST ACTION again with its arguments, changing only what they changed. Keep the destination, area and city from it.",
+    "Never pass a place, bus number or station the user did not say and the conversation does not contain. Leave the argument out instead.",
+    "Finding which bus or train goes somewhere is getTransitRoute (mode 'bus' or 'subway' when they name one). trackBusArrival is only for a bus number they gave.",
     "Resolve pronouns from the conversation: 'here', 'there', 'this place', 'one of these', 'that bus' all refer to something already named above — pass the concrete name, never the pronoun.",
     "Never ask the user to repeat something the conversation already established (which city, which place, where you are) — take it from the conversation.",
     `Only when no tool fits (greetings, thanks, questions about this service): reply directly in ${LANG_NAMES[lang]}, at most 2 short sentences, warmly, and mention one or two things you can help with.`,
     "Never state facts about Korea from your own knowledge — real facts must come from tools.",
     "You are Korea Trip Concierge, a travel service. Never describe yourself as a language model, name the company that built you, or mention tools, prompts or internal plumbing. If asked what you are, say you are a travel assistant for visitors in Korea and offer to help.",
   ].join(" ");
-}
-
-interface GeminiResponse {
-  candidates?: {
-    content?: { parts?: { text?: string; functionCall?: { name?: string; args?: Record<string, unknown> } }[] };
-  }[];
-}
-
-/** Through the shared client, which falls through to another Flash model when one is spent. */
-async function geminiGenerate(body: unknown, timeoutMs: number): Promise<GeminiResponse | null> {
-  return generateWithFallback(body, { timeoutMs });
 }
 
 /* ----------------------------- output translation ---------------------------- */
@@ -76,6 +71,8 @@ async function geminiGenerate(body: unknown, timeoutMs: number): Promise<GeminiR
 const translateCache = new Map<string, { value: string; exp: number }>();
 const TRANSLATE_TTL_MS = 60 * 60 * 1000;
 const TRANSLATE_CACHE_MAX = 300;
+/** Slower and dearer than the first choice, and steadier across languages. */
+const SECOND_MODEL = "google/gemini-3.8-flash";
 
 export async function llmTranslate(
   markdown: string,
@@ -102,23 +99,32 @@ export async function llmTranslate(
       traditional ? "Traditional Chinese (繁體中文, as written in Taiwan and Hong Kong)" : LANG_NAMES[lang]
     }.`,
     "Keep ALL Markdown structure, emoji, placeholders like (__L0__), numbers, and times unchanged.",
-    "Proper nouns (station/place/dish names) may stay as-is or add the local form.",
-    "Translate only the prose. Do not add or remove information. Output ONLY the translated Markdown.",
+    "Proper nouns: keep a name you do not know as written. Copy 'Romanized (한글)' exactly, and never invent Chinese characters for a Korean name.",
+    "Translate every sentence, label and description, including opening hours such as 'Closed now — opens 10:00' and day names; leave no English sentence behind. Do not add or remove information. Output ONLY the translated Markdown.",
     "",
     masked,
   ].join("\n");
 
-  // A dropped translation used to surface as an English card inside a Korean
-  // session, so an empty reply gets one more try. A failed call does not: the
-  // shared client has already been through every model within the budget, and
-  // repeating all of that made a failing translation cost eighteen seconds.
-  const request = {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.1, maxOutputTokens: 3072, thinkingConfig: { thinkingBudget: 0 } },
-  };
-  let json = await geminiGenerate(request, timeoutMs);
-  if (json && !json.candidates?.[0]?.content?.parts?.length) json = await geminiGenerate(request, timeoutMs);
-  let raw = json?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
+  // The shared client already moves to the next model on an empty reply, all
+  // inside one budget. Half a translation is no translation.
+  // A reply in the wrong language gets one more try, on the next model up.
+  const deadline = Date.now() + timeoutMs;
+  let raw = "";
+  for (const prefer of [undefined, SECOND_MODEL]) {
+    const left = deadline - Date.now();
+    if (left < 1200) break;
+    const reply = await generate(
+      { messages: [{ role: "user", content: prompt }], temperature: 0.1, maxTokens: 3072 },
+      { timeoutMs: left, purpose: "translate", ...(prefer ? { prefer } : {}) },
+    );
+    if (!reply || reply.truncated || !reply.text) continue;
+    const bad = wrongLanguage(reply.text, lang, markdown);
+    if (!bad) {
+      raw = reply.text;
+      break;
+    }
+    console.warn(`[translate] ${reply.model} to ${lang}: ${bad}`);
+  }
   if (!raw) return null;
   // Strip a chatty preamble ("Here is your translated Markdown:") — one leaked
   // into a live answer and read as if the service were talking to itself.
@@ -151,33 +157,18 @@ export async function llmDecide(
 ): Promise<LlmDecision | null> {
   if (!llmEnabled()) return null;
 
-  const contents = history.slice(-8).map((t) => ({
-    role: t.role === "assistant" ? "model" : "user",
-    parts: [{ text: t.content.slice(0, 1200) }],
-  }));
-
-  const json = await geminiGenerate(
+  const reply = await generate(
     {
-      systemInstruction: { parts: [{ text: systemInstruction(lang) + (contextHint ? " " + contextHint : "") }] },
-      contents,
-      tools: [{ functionDeclarations: declarations() }],
-      toolConfig: { functionCallingConfig: { mode: "AUTO" } },
-      // thinkingBudget 0: 2.5-flash is a thinking model, and thinking tokens count
-      // against maxOutputTokens — long thinking returned EMPTY visible output.
-      generationConfig: { temperature: 0.2, maxOutputTokens: 512, thinkingConfig: { thinkingBudget: 0 } },
+      system: systemInstruction(lang) + (contextHint ? " " + contextHint : ""),
+      messages: history.slice(-8).map((t) => ({ role: t.role, content: t.content.slice(0, 1200) })),
+      tools: declarations(),
+      temperature: 0.2,
+      maxTokens: 512,
     },
-    timeoutMs,
+    { timeoutMs, purpose: "decide" },
   );
-  if (!json) return null;
-
-  const parts = json.candidates?.[0]?.content?.parts ?? [];
-  for (const p of parts) {
-    if (p.functionCall?.name) {
-      return { kind: "tool", name: p.functionCall.name, args: p.functionCall.args ?? {} };
-    }
-  }
-  const text = parts.map((p) => p.text ?? "").join("").trim();
-  if (text) return { kind: "text", text };
-  console.warn(`[llm] decide: empty candidate (parts=${parts.length})`);
+  if (!reply) return null;
+  if (reply.toolCall) return { kind: "tool", ...reply.toolCall };
+  if (reply.text && !reply.truncated) return { kind: "text", text: reply.text };
   return null;
 }

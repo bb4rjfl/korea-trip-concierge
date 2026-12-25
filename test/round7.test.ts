@@ -131,7 +131,7 @@ describe("questions that used to be deflected now reach a card", () => {
   it("does not hijack a declined card as an entry question", async () => {
     const { criticalRoute } = await import("../web/server/router.js");
     // "Visa" is a card brand far more often than an entry document in this app.
-    expect(criticalRoute("My Visa card was declined at a restaurant")).toBeNull();
+    expect(criticalRoute("My Visa card was declined at a restaurant")?.tool).toBe("explainPayment");
   });
 
   it("keeps a route question a route question", async () => {

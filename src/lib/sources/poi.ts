@@ -97,6 +97,10 @@ export function translateNaverCategory(cat?: string): string | undefined {
   return "Restaurant";
 }
 
+const WRITTEN = new Map<string, string>();
+/** The Korean address behind one we romanized. */
+export const koreanAddressOf = (roman: string): string | undefined => WRITTEN.get(roman.trim());
+
 /** Korean address → readable English-ish: drop admin/floor noise, then transliterate. */
 function romanizeAddress(ko: string): string {
   const cleaned = (ko ?? "")
@@ -109,13 +113,20 @@ function romanizeAddress(ko: string): string {
   const opens = (out.match(/\(/g) ?? []).length;
   const closes = (out.match(/\)/g) ?? []).length;
   if (opens > closes) out = out.replace(/\s*\([^)]*$/, "").trim(); // drop the dangling fragment
+  if (WRITTEN.size > 5000) WRITTEN.clear();
+  if (/[가-힣]/.test(ko ?? "")) WRITTEN.set(out, ko.trim());
   return out;
+}
+
+/** "다미죽 (多味粥)" romanized came out as "Damijuk (多味粥) (다미죽 (多味粥))": the sign needs no gloss of its own. */
+function oneName(ko: string): string {
+  return /^[^(]*[가-힣]/.test(ko) ? ko.replace(/\s*\([^()가-힣]*\)\s*$/, "") : ko;
 }
 
 export function parseNaver(json: NaverResponse): PoiPlace[] {
   const items = Array.isArray(json.items) ? json.items : [];
   return items.map((it) => {
-    const ko = stripTags(it.title);
+    const ko = oneName(stripTags(it.title));
     const roman = romanizeHangul(ko);
     return {
       // Romanized (pronounceable) + Korean for matching the storefront sign.
@@ -161,7 +172,7 @@ export function parseFoursquare(json: FsqResponse): PoiPlace[] {
     const rawAddr =
       [loc.address, loc.locality].filter(Boolean).join(", ").trim() ||
       (loc.formatted_address ?? "").trim();
-    const ko = (r.name ?? "").trim();
+    const ko = oneName((r.name ?? "").trim());
     // Only romanize a name that is PURELY Korean — Foursquare names are often
     // already English (or "English (한글)"), which we leave untouched.
     const pureKorean = /[가-힣]/.test(ko) && !/[A-Za-z]/.test(ko);
@@ -183,7 +194,7 @@ const FSQ_API_VERSION = "2025-06-17";
 async function foursquareSearch(lat: number, lng: number, query: string, nearestFirst = false): Promise<PoiPlace[]> {
   const url =
     `https://places-api.foursquare.com/places/search?ll=${lat},${lng}` +
-    `&radius=1500&query=${encodeURIComponent(query)}&limit=8${nearestFirst ? "&sort=DISTANCE" : ""}`;
+    `&radius=1500&query=${encodeURIComponent(query)}&limit=20${nearestFirst ? "&sort=DISTANCE" : ""}`;
   const json = await fetchJson<FsqResponse>(url, {
     headers: {
       Authorization: `Bearer ${ENV.FOURSQUARE_API_KEY}`,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { sendChat, type ChatTurn, type Chip, type Lang, type PlaceImage, type StatusEvent } from "./api.js";
+import { sendChat, type Act, type ChatTurn, type Chip, type Lang, type PlaceImage, type StatusEvent } from "./api.js";
 import { STRINGS, SCENARIOS, SOURCE_CREDITS, TOOL_EMOJI, detectDefaultLang, type Scenario } from "./i18n.js";
 import { renderMarkdown } from "./markdown.js";
 import { asksNearMe, asksFromHere } from "../../../src/lib/here.js";
@@ -23,6 +23,8 @@ interface Msg {
   local?: string;
   /** The places a phone-drawn list showed, so "the second one" can be read back here. */
   places?: import("./device/card.js").Listed[];
+  /** What this answer was, for the follow-up to it. */
+  act?: Act;
 }
 
 /** The phone's own GPS fix. It is used on this device and never sent to our server. */
@@ -119,13 +121,20 @@ export function App() {
       /* storage full — non-fatal */
     }
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [msgs, busy, statusText]);
+    if (!el) return;
+    // A finished answer is read from its first line. Going to the bottom put the
+    // first recommendation of a long one off the top of the screen.
+    const asked = el.querySelectorAll<HTMLElement>(".bubble.user");
+    const last = asked[asked.length - 1];
+    const answered = msgs[msgs.length - 1]?.role === "assistant" || Boolean(draft);
+    if (last && answered) el.scrollTop += last.getBoundingClientRect().top - el.getBoundingClientRect().top - 10;
+    else if (msgs.length) el.scrollTop = el.scrollHeight;
+  }, [msgs, busy, statusText, Boolean(draft)]);
 
   // What the server sees of the conversation: every turn, except that anything
   // worked out from where the traveller is reads as a note that it happened.
   const history: ChatTurn[] = useMemo(
-    () => msgs.map((m) => ({ role: m.role, content: m.local ?? m.content })),
+    () => msgs.map((m) => ({ role: m.role, content: m.local ?? m.content, ...(m.act ? { act: m.act } : {}) })),
     [msgs],
   );
 
@@ -312,7 +321,7 @@ export function App() {
         const f = await fixing;
         const drawn = await onThisPhone(res.device, f);
         if (drawn) {
-          setMsgs([...nextMsgs, drawn]);
+          setMsgs([...nextMsgs, { ...drawn, act: res.meta?.act }]);
           return;
         }
         if (aboutHere) setNotice(whyNot(f));
@@ -326,6 +335,7 @@ export function App() {
           chips: res.chips ?? [],
           images: res.images,
           isMarkdown: Boolean(res.toolMarkdown),
+          act: res.meta?.act,
         },
       ]);
     } catch (err) {
@@ -460,9 +470,9 @@ export function App() {
                       <figcaption>{img.title}</figcaption>
                     </figure>
                   ))}
-                  <span class="photo-credit">{t.photoCredit}</span>
                 </div>
               )}
+              {m.role === "assistant" && (m.images?.length ?? 0) > 0 && <p class="photo-credit">{t.photoCredit}</p>}
               {m.role === "assistant" && m.isMarkdown ? (
                 <div class="md-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) }} />
               ) : (

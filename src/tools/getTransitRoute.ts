@@ -1,3 +1,6 @@
+import { portalJustFailed } from "../lib/sources/dataGoKr.js";
+import { englishNameOf, withLocalNames } from "../lib/localNames.js";
+import { landmarkNamed } from "../lib/landmarks.js";
 import { z } from "zod";
 import { SERVICE_NAME } from "../lib/constants.js";
 import { ok, fail } from "../lib/responses.js";
@@ -9,12 +12,13 @@ import { romanizeText, resolveStationKo, stationLabel, formatSubwayDirection } f
 import { resolvePlaceCoord } from "../lib/places.js";
 import { detectIntercity, renderIntercity } from "../lib/intercity.js";
 import { cjkToKorean, normalizeName } from "../lib/fuzzy.js";
-import { exitLine } from "../lib/exits.js";
+import { exitLine, exitFor } from "../lib/exits.js";
 import { accessFor } from "../lib/access.js";
 import { planRegional, planRegionalNear, regionalStationsNear } from "../lib/regionalSubway.js";
 import { getGraph, lineLabel, planRoute, findStationCodes } from "../lib/sources/subwayGraph.js";
 import { getStationArrivals } from "../lib/sources/seoulSubway.js";
-import { planDirectBus } from "../lib/sources/busRoute.js";
+import { arrivalsAt, busesTo, type ServerBusLine } from "../lib/sources/seoulBus.js";
+import { pickBuses, type BusOption } from "../lib/busPick.js";
 import {
   doorToDoor,
   planDirectBusNear,
@@ -56,16 +60,44 @@ const geocodeCache = new TtlCache<Located>(30 * 60_000);
  * English — and each falls through to the other, then to Naver's local search:
  * the long tail of cafés and shops someone just read off our own list.
  */
+/** Route numbers that stop by a place in Seoul, or none in time. */
+async function busesGoingTo(to: string): Promise<string[]> {
+  const look = async (): Promise<string[]> => {
+    // A palace is a big rectangle and its centre has no road. The station people
+    // arrive at is where its buses stop too.
+    const station = exitFor(to)?.station;
+    const found = await Promise.all([geocode(to), station ? geocode(`${station}역`) : undefined]);
+    const lines = (await Promise.all(found.map((at) => (at ? busesTo(at) : undefined)))).flatMap((r) => r?.lines ?? []);
+    return [...new Set(lines.map((l) => l.no))].slice(0, 14);
+  };
+  return Promise.race([look().catch(() => []), new Promise<string[]>((r) => setTimeout(() => r([]), 3000).unref?.())]);
+}
+
 export async function geocode(name: string): Promise<Located | undefined> {
-  const q = (name ?? "").trim();
-  if (!q) return undefined;
+  const asked = (name ?? "").trim();
+  if (!asked) return undefined;
+  // "Mokmyeok Sanbang (목멱산방)" is how our lists print a name; the sign is the half that can be searched.
+  const sign = /^[^가-힣]+[(（]([^()（）]*[가-힣][^()（）]*)[)）]$/.exec(asked)?.[1]?.trim();
+  const q = sign ?? asked;
   const curated = resolvePlaceCoord(q);
   if (curated) {
     const ko = curated.aliases.filter((a) => /[가-힣]/.test(a)).sort((x, y) => y.length - x.length)[0];
     return { lng: curated.lng, lat: curated.lat, ko };
   }
+  const mark = landmarkNamed(q);
+  if (mark?.lat != null && mark.lng != null) return { lat: mark.lat, lng: mark.lng };
   const hit = geocodeCache.get(q);
   if (hit) return hit;
+  // One of our own stops, under a title of ours: "Songdo Beach & Cloud Trails
+  // cable car" is on no map, 송도해수욕장 is on all of them.
+  const ours = withLocalNames(englishNameOf(q) ?? q, "ko").split(/[·(]/)[0].trim();
+  if (ours !== q && /^[가-힣0-9A-Za-z ]*[가-힣][가-힣0-9A-Za-z ]*$/.test(ours) && !/[a-z]{3}/.test(ours)) {
+    const found = await geocode(ours);
+    if (found) {
+      geocodeCache.set(q, found);
+      return found;
+    }
+  }
   const kakao = (text: string) => async (): Promise<Located | undefined> => {
     if (!text) return undefined;
     const k = await kakaoKeyword(text);
@@ -91,8 +123,13 @@ export async function geocode(name: string): Promise<Located | undefined> {
       : /[一-鿿]/.test(q)
         ? [tour("zh"), tour("ja"), kakao(inKorean), naver]
         : [tour("en"), kakao(q), naver];
-  for (const source of order) {
-    const found = await source().catch(() => undefined);
+  // Asked together, taken in order: one after another a café off our own list
+  // took seven seconds to place, most of it waiting for sources that had nothing.
+  const asking = order.map((source) =>
+    Promise.race([source().catch(() => undefined), new Promise<undefined>((r) => setTimeout(() => r(undefined), 3000).unref?.())]),
+  );
+  for (const answer of asking) {
+    const found = await answer;
     if (found) {
       geocodeCache.set(q, found);
       return found;
@@ -305,38 +342,75 @@ function accessLine(to: string): string {
   return a ? `${a.climb ? "🧗" : "🚏"} ${a.note}` : "";
 }
 
+/** Greater Seoul, where the city's own bus feed answers. */
+const inSeoul = (p: Located | undefined): boolean =>
+  Boolean(p && p.lat > 37.4 && p.lat < 37.72 && p.lng > 126.75 && p.lng < 127.2);
+
 /**
- * The bus API indexes stops by their Korean names only, so an English or Japanese
- * endpoint has to be turned into Korean before we can look it up. Landmarks come
- * from the map above; anything else we try to match against the station index,
- * which already knows how each name romanizes.
+ * Direct buses between two places in Seoul, by where the places are.
+ *
+ * This went by stop names until a bus from "Gangnam" boarded at an apartment
+ * complex in Suseo with 강남 in its name. A place is a point; its stops are the
+ * ones around it (src/lib/sources/seoulBus.ts).
  */
-async function koreanEndpoint(name: string): Promise<string | undefined> {
-  if (/[가-힣]/.test(name)) return name;
-  const mapped = toStationName(name);
-  if (/[가-힣]/.test(mapped)) return mapped;
-  // "Hannam-dong" is not a station, but "Hannam" is a name we know how to write —
-  // and the neighbourhood suffix comes straight back on the Korean side.
-  const suffix = /[-\s](dong|ro|gil|gu)\b/i.exec(name);
-  const SUFFIX_KO: Record<string, string> = { dong: "동", ro: "로", gil: "길", gu: "구" };
-  const bare = suffix ? name.slice(0, suffix.index).trim() : name;
-  const romanized = resolveStationKo(bare);
-  if (romanized) return suffix ? romanized + SUFFIX_KO[suffix[1].toLowerCase()] : romanized;
-  try {
-    const graph = await getGraph();
-    const codes = findStationCodes(graph, name);
-    const ko = codes.length ? graph.byCode.get(codes[0])?.ko : undefined;
-    return ko && /[가-힣]/.test(ko) ? ko : undefined;
-  } catch {
-    return undefined;
-  }
+async function seoulBuses(a: Located | undefined, b: Located | undefined, limitMs = 5000): Promise<BusOption[]> {
+  if (!a || !b || !inSeoul(a) || !inSeoul(b) || !hasKey("BUS_API_KEY")) return [];
+  const work = busesTo(b)
+    .then((reach) => pickBuses(reach, a))
+    .catch((): BusOption[] => []);
+  const giveUp = new Promise<BusOption[]>((r) => setTimeout(() => r([]), limitMs).unref?.());
+  return Promise.race([work, giveUp]);
 }
 
-/** Plan a direct bus between two free-text endpoints, in whatever language. */
-async function busBetween(from: string, to: string) {
-  const [a, b] = await Promise.all([koreanEndpoint(from), koreanEndpoint(to)]);
-  if (!a || !b || a === b) return undefined;
-  return planDirectBus(a, b).catch(() => undefined);
+const metresText = (m: number): string => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
+
+/** One way of doing it by bus, with when the next one comes to the boarding stop. */
+async function busOptionLines(o: BusOption, from: string, to: string): Promise<string[]> {
+  const ars = (o.line as ServerBusLine).ars?.[o.boardIndex];
+  const board = o.running && ars ? await arrivalsAt(ars).catch(() => []) : [];
+  const next = board
+    .filter((x) => o.nos.includes(x.no) && x.next.length)
+    .sort((x, y) => x.next[0].minutes - y.next[0].minutes)
+    .slice(0, 2)
+    .map((x) => `**${x.no}** ${x.next[0].soon ? "arriving now" : `in ${x.next[0].minutes} min`}`);
+  return [
+    `**🚌 Bus ${o.nos.join(" or ")} — about ${o.totalMin} min door to door**`,
+    ...(o.walkTo >= 60 ? [`   🚶 ${walkMinutes(o.walkTo)} min walk (${metresText(o.walkTo)}) from ${from}`] : []),
+    `   🚏 Board at **${busStopLabel(o.board)}**${ars ? ` · stop no. ${ars}` : ""}, heading for ${busStopLabel(o.toward)}`,
+    ...(next.length ? [`   🟢 Next: ${next.join(" · ")}`] : []),
+    `   🔔 Ride ${o.stops} ${o.stops === 1 ? "stop" : "stops"} (about ${o.rideMin} min), get off at **${busStopLabel(o.alight)}**`,
+    ...(o.walkFrom >= 60 ? [`   🚶 ${walkMinutes(o.walkFrom)} min walk (${metresText(o.walkFrom)}) to ${to}`] : []),
+  ];
+}
+
+/** A card of direct buses, or nothing when no single bus does it. */
+async function seoulBusCard(from: string, to: string, dir: string, ends: [Located | undefined, Located | undefined]) {
+  const options = await seoulBuses(ends[0], ends[1]);
+  if (!options.length) return undefined;
+  const blocks = await Promise.all(options.map((o) => busOptionLines(o, from, to)));
+  const asleep = !options[0].running;
+  const hours = options[0].line.first && options[0].line.last ? ` The ${options[0].nos[0]} runs about ${options[0].line.first}–${options[0].line.last}.` : "";
+  return ok(
+    [
+      `🚌 **${from} → ${to}** — by bus, no transfer`,
+      ...(asleep ? ["", `⛔ **These buses aren't running right now.**${hours} A taxi is the way at this hour — Kakao T works with a foreign card.`] : []),
+      "",
+      ...blocks.flatMap((b, i) => (i ? ["", ...b] : b)),
+      "",
+      "💳 Around **₩1,500** by transit card. Tap when you board **and again when you get off** — the transfer to another bus or the subway is then free or discounted.",
+      ...(accessLine(to) ? [accessLine(to)] : []),
+      "",
+      dir,
+      "",
+      "_Stops and arrivals from Seoul bus open data (ⓒ서울특별시); ride times are typical._",
+    ].join("\n"),
+    [
+      { emoji: "🚌", cmdEn: `Where is bus ${options[0].nos[0]} in Seoul right now?`, descEn: "live positions" },
+      { emoji: "🚇", cmdEn: `Route from ${from} to ${to} by subway`, descEn: "compare with the subway" },
+      { emoji: "💳", cmdEn: "How do I pay for this?", descEn: "transit payment guide" },
+      { emoji: "🔄", cmdEn: "Refresh for leaving now", cmdKo: "지금 출발 새로고침", descEn: "recompute" },
+    ],
+  );
 }
 
 /**
@@ -418,14 +492,17 @@ async function trySubwayGraph(from: string, to: string, dir: string, ends?: [Loc
 
     // A direct bus, when one exists, is often the nicer ride — no stairs, no
     // transfer — so offer it alongside the rails rather than instead of them.
+    // Only if it is in the same league, and only if it is quick to find out.
     const lastLeg = route.legs[route.legs.length - 1];
-    // Seoul's bus data only — a Busan station pair would find nothing, slowly.
-    const bus = regional ? undefined : await busBetween(first.from, lastLeg.to);
-    // Only worth offering if it is in the same league as the train; a bus that
-    // takes twice as long is not an alternative, it is a wrong turn.
-    const busWorthIt = bus && bus.minutes <= route.minutes * 1.6 + 5;
-    const busLine = busWorthIt && bus
-      ? `\n🚌 **Or one bus, no transfer —** **${bus.routeName}** from ${stationLabel(bus.boardAt)} to ${stationLabel(bus.alightAt)} _(${bus.stops} stops, about ${bus.minutes} min)_`
+    const railMin = route.minutes + walkMinutes(picked.walkToM ?? 0) + walkMinutes(picked.walkFromM ?? 0);
+    const buses = regional
+      ? []
+      : await Promise.all([a ?? geocode(from), b ?? geocode(to)])
+          .then(([p, q]) => seoulBuses(p, q, 1800))
+          .catch((): BusOption[] => []);
+    const bus = buses[0]?.running && buses[0].totalMin <= railMin * 1.6 + 5 ? buses[0] : undefined;
+    const busLine = bus
+      ? `\n🚌 **Or one bus, no transfer —** **${bus.nos.join(" or ")}** from ${busStopLabel(bus.board)} to ${busStopLabel(bus.alight)} _(${bus.stops} stops, about ${bus.totalMin} min door to door)_`
       : "";
 
     // Arriving at the station is only half of it; the exit is what saves the walk
@@ -498,7 +575,14 @@ async function trySubwayGraph(from: string, to: string, dir: string, ends?: [Loc
       ]
         .filter(Boolean)
         .join("\n"),
-      CHOICES,
+      regional
+        ? CHOICES
+        : [
+            CHOICES[0],
+            { emoji: "🚌", cmdEn: `Route from ${from} to ${to} by bus`, descEn: "direct buses instead" },
+            { emoji: "🚇", cmdEn: `Next train at ${romanizeText(first.from).replace(/ Station$/, "")} Station`, descEn: "live board" },
+            CHOICES[2],
+          ],
     );
   } catch {
     return undefined;
@@ -524,6 +608,13 @@ async function noRoute(from: string, to: string, dir: string, ends: [Located | u
     return fail(
       "This area's buses aren't in our data",
       `The local buses around **${dataTo === false ? to : from}** are not in the national bus open data, so I can't plan the bus there.${taxi}\n\nThe map apps carry the local routes:\n\n${dir}`,
+      RETRY,
+    );
+  }
+  if (portalJustFailed()) {
+    return fail(
+      "The bus data didn't answer just now",
+      `The national bus feed isn't responding, so I can't tell you which bus runs **${from} → ${to}**. Try again in a minute.${taxi}\n\nThe map apps work meanwhile:\n\n${dir}`,
       RETRY,
     );
   }
@@ -658,6 +749,10 @@ export const getTransitRoute: ToolDef = {
       .string()
       .optional()
       .describe("Origin: place name, station, or address. If the user hasn't said where they are, ask first."),
+    mode: z
+      .string()
+      .optional()
+      .describe("'bus' or 'subway' — only when the traveller asks for that one (\"no bus?\", \"by subway\"). Omit otherwise."),
     departAt: z.string().optional().describe("Optional departure time (ISO 8601); defaults to now."),
   },
   annotations: {
@@ -674,8 +769,10 @@ export const getTransitRoute: ToolDef = {
     // the answer is the question that gets an origin, rather than an attempt to
     // geocode the words "my area" into somewhere.
     const said = String(args.from ?? "").trim();
-    const from = WHERE_I_AM.test(said) ? "" : said;
-    const to = String(args.to ?? "").trim();
+    // "i said yongsan station": a name is written as a name on the card.
+    const asName = (s: string): string => (/[A-Z]/.test(s) ? s : s.replace(/(?<![A-Za-z'’-])[a-z](?=[a-z])/g, (c) => c.toUpperCase()));
+    const from = WHERE_I_AM.test(said) ? "" : asName(said);
+    const to = asName(String(args.to ?? "").trim());
 
     // U3: a transit route needs a starting point. If the user only gave a
     // destination (common from chips), ask for the origin instead of failing.
@@ -699,9 +796,16 @@ export const getTransitRoute: ToolDef = {
     if (!from) {
       const dest = to || "your destination";
       // Offer common origins so the user can tap instead of re-typing (C9).
-      return fail(
-        "Where are you starting from?",
-        `I can route you to **${dest}** — tap a common starting point, or tell me a station/landmark/address.`,
+      // "No bus?" — asked before we know where they are. The buses that go there
+      // are an answer; which to take needs the start.
+      const goes = args.mode === "bus" && to ? await busesGoingTo(to) : [];
+      return ok(
+        [
+          "📍 **Where are you starting from?**",
+          "",
+          ...(goes.length ? [`🚌 Buses that stop at **${dest}**: **${goes.join(", ")}**`, "Which one to take depends on where you are.", ""] : []),
+          `I can route you to **${dest}** — tap a common starting point, or tell me a station/landmark/address.`,
+        ].join("\n"),
         [
           // 📍 first: it is the one most people standing somewhere actually want.
           // In the web client this button finds the nearest area on the phone
@@ -761,9 +865,26 @@ export const getTransitRoute: ToolDef = {
     const tour = accessFor(to);
     if (tour?.tourOnly) return ok([`🎫 **${from} → ${to}**`, "", `🚏 ${tour.note}`, "", dir].join("\n"), CHOICES);
 
+    // They asked for a bus. Answering with the subway again is not an answer.
+    const wantsBus = /bus|버스|バス|公交|巴士/i.test(String(args.mode ?? ""));
+    const wantsRail = /subway|metro|train|지하철|전철|地下鉄|電車|地铁/i.test(String(args.mode ?? ""));
+    let noBus = "";
+    if (wantsBus) {
+      const at: [Located | undefined, Located | undefined] = await Promise.all([geocode(from), geocode(to)]);
+      const card = await seoulBusCard(from, to, dir, at);
+      if (card) return card;
+      if (at[0] && at[1] && inSeoul(at[0]) && inSeoul(at[1])) {
+        noBus = `🚌 **No single bus runs from ${from} to ${to}** — every way by bus needs a change. This is quicker:\n\n`;
+      }
+    }
+    const withNote = (r: ReturnType<typeof ok>): ReturnType<typeof ok> =>
+      noBus ? { ...r, content: r.content.map((c, i) => (i === 0 ? { ...c, text: noBus + c.text } : c)) } : r;
+
     // Subway first, from our own graphs. By name it costs nothing and answers at once.
-    const rail = await trySubwayGraph(from, to, dir);
-    if (rail) return rail;
+    // Outside Seoul a request for a bus goes to the national planner below instead.
+    const skipRail = wantsBus && !noBus;
+    const rail = skipRail ? undefined : await trySubwayGraph(from, to, dir);
+    if (rail) return withNote(rail);
 
     // Everything below needs to know where the two places are.
     const ends: [Located | undefined, Located | undefined] = await Promise.all([geocode(from), geocode(to)]);
@@ -784,31 +905,14 @@ export const getTransitRoute: ToolDef = {
     }
 
     // On the rails by position: the stations within a walk of each end.
-    const railNear = await trySubwayGraph(from, to, dir, ends);
-    if (railNear) return railNear;
+    const railNear = skipRail ? undefined : await trySubwayGraph(from, to, dir, ends);
+    if (railNear) return withNote(railNear);
 
     // Not on the rails — but a single bus may still do it. Bus stops sit at street
     // corners the subway never reaches, so this catches neighbourhood hops
     // (markets, hanok lanes, riverside parks) that station names can't express.
-    const onlyBus = await busBetween(from, to);
-    if (onlyBus) {
-      return ok(
-        [
-          `🚌 **${from} → ${to}** — one bus, no transfer`,
-          "",
-          `⏱️ about **${onlyBus.minutes} min** · ${onlyBus.stops} stops · 💳 around **₩1,500**`,
-          "",
-          `🚌 Take bus **${onlyBus.routeName}** at **${busStopLabel(onlyBus.boardAt)}**, get off at **${busStopLabel(onlyBus.alightAt)}**.`,
-          `Tap the stop name on the bus screen or count the stops — announcements are in English too.`,
-          accessLine(to),
-          "",
-          dir,
-          "",
-          "_Route from Seoul bus open data (ⓒ서울특별시); times are typical._",
-        ].join("\n"),
-        CHOICES,
-      );
-    }
+    const onlyBus = wantsRail ? undefined : await seoulBusCard(from, to, dir, ends);
+    if (onlyBus) return onlyBus;
 
     // Outside Seoul the same one-bus question is answered from the national feed
     // — the airport bus across Jeju, the kerbside stop at Suwon station. This

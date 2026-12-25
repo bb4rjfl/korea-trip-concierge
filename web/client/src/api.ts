@@ -12,9 +12,17 @@ export interface Chip {
   locate?: { task: DeviceTask };
 }
 
+/** What an answer was — worked out by the server from the traveller's words, handed back to it with the conversation. */
+export interface Act {
+  tool: string;
+  args: Record<string, string>;
+  places?: string[];
+}
+
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
+  act?: Act;
 }
 
 export interface PlaceImage {
@@ -29,7 +37,7 @@ export interface ChatApiResponse {
   chips: Chip[];
   /** Work for this phone when the answer depends on where the traveller is; the rest is the fallback. */
   device?: DeviceTask;
-  meta: { tool?: string; lang: Lang; engine: string; ms: number };
+  meta: { tool?: string; act?: Act; lang: Lang; engine: string; ms: number };
 }
 
 export type StatusEvent = { stage: "routing" } | { stage: "tool"; tool: string } | { stage: "localizing" };

@@ -15,6 +15,7 @@
  */
 
 import "../src/lib/loadEnv.js";
+import { generate, llmAvailable } from "../src/lib/sources/llmClient.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -317,8 +318,7 @@ interface Verdict {
 }
 
 async function judge(lang: Lang, intent: string, said: string, answer: string, context?: string): Promise<Verdict> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return { score: -1, defect: "none", why: "no judge key" };
+  if (!llmAvailable()) return { score: -1, defect: "none", why: "no judge key" };
   const prompt = [
     `VISITOR'S LANGUAGE: ${LANG_NAME[lang]}`,
     `KIND OF QUESTION: ${intent}`,
@@ -330,21 +330,12 @@ async function judge(lang: Lang, intent: string, said: string, answer: string, c
     .join("\n\n");
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${process.env.EVAL_JUDGE_MODEL ?? "gemini-2.5-flash"}:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: RUBRIC }] },
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0, maxOutputTokens: 300, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
-          }),
-        },
+      const reply = await generate(
+        { system: RUBRIC, messages: [{ role: "user", content: prompt }], temperature: 0, maxTokens: 1200, json: true },
+        { timeoutMs: 25_000, purpose: "judge", prefer: process.env.EVAL_JUDGE_MODEL ?? "google/gemini-3.8-flash" },
       );
-      const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      const raw = json.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!raw) throw new Error("empty judge reply");
+      if (!reply) throw new Error("empty judge reply");
+      const raw = reply.text;
       const v = JSON.parse(raw) as Partial<Verdict>;
       return {
         score: Math.max(0, Math.min(3, Number(v.score ?? 0))),

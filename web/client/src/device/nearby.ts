@@ -42,10 +42,11 @@ export function shortlist(task: NearbyTask, runs: KakaoPlace[][], at: Fix, radiu
   // Popular order is Kakao's own ranking, so take the runs in turn rather than
   // letting the first query's list crowd out the second's best.
   const longest = Math.max(0, ...runs.map((r) => r.length));
+  const taken = runs.map(() => 0);
   for (let i = 0; i < longest; i++) {
-    for (const run of runs) {
+    for (const [q, run] of runs.entries()) {
       const p = run[i];
-      if (!p || seen.has(p.id)) continue;
+      if (!p || seen.has(p.id) || (task.perQuery && taken[q] >= task.perQuery)) continue;
       seen.add(p.id);
       const hay = `${p.place_name} ${p.category_name}`;
       if (ADULT.test(hay)) continue;
@@ -53,6 +54,7 @@ export function shortlist(task: NearbyTask, runs: KakaoPlace[][], at: Fix, radiu
       if (task.noFood && (FOOD_CODES.has(p.category_group_code) || /음식점|카페/.test(p.category_name))) continue;
       const m = Number(p.distance) || metres(at, { lat: Number(p.y), lng: Number(p.x) });
       if (!(m <= radius)) continue;
+      taken[q] += 1;
       out.push({ place: p, m });
     }
   }

@@ -9,6 +9,8 @@
  * our own phrasings, so the patterns below are tuned to always catch them.
  */
 
+import { toSimplified, toTraditionalChar } from "../../src/lib/hanzi.js";
+import { resolvePlaceCoord } from "../../src/lib/places.js";
 import { asksHowToGetAround } from "../../src/lib/gettingAround.js";
 import { asksAboutEtiquette, asksAboutAccess } from "../../src/lib/culture.js";
 import { asksAboutSeason } from "../../src/lib/seasons.js";
@@ -36,10 +38,13 @@ export function detectLang(text: string): Lang | null {
  * in Simplified reads the way a British reader would read forced US spelling —
  * understandable, but plainly not written for them.
  */
-const TRADITIONAL_ONLY = /[們這個來說灣觀沒電錢學樂買賣車頭飯開關門後點時間問題經過運動車輛雞區鐵條臺國語會員價錢營業實際發現進場]/;
-
 export function isTraditionalChinese(text: string): boolean {
-  return TRADITIONAL_ONLY.test(text ?? "");
+  const t = text ?? "";
+  if (/[가-힯぀-ヿ]/.test(t)) return false;
+  // Which script more of it can only be. A list of common characters missed 首爾.
+  let traditional = 0;
+  for (const c of t) traditional += Number(toSimplified(c) !== c) - Number(toTraditionalChar(c) !== c);
+  return traditional > 0;
 }
 
 /* ---------------------------------- cities ---------------------------------- */
@@ -88,6 +93,45 @@ function firstMatch(text: string, patterns: RegExp[], group = 1): string | null 
     }
   }
   return null;
+}
+
+/**
+ * The place after "in", "near", "at" — up to where the sentence moves on.
+ *
+ * It used to run to the end: "It's raining in Seoul — where can I go indoors?"
+ * was a search in an area called "Seoul — where can I go indoors", and that is
+ * what the buttons under the answer said.
+ */
+export function areaIn(text: string): string | null {
+  return firstMatch(text, [
+    /\b(?:in|near|around|at)\s+(?!(?:a|an|the)\s+(?:rain|hurry|budget)\b)(.+?)(?=\s*[—–;:,.!?()]|\s+-\s|\s+(?:on|for|with|during|when|if|while|because|and|but|that|which|where|what|how|can|is|are|right|now|please|this|tonight|today|tomorrow)\b|\s*$)/i,
+    /(?:^|[\s,.!?])([가-힣A-Za-z0-9 ]{1,20}?)(?:에서|에는|에|근처|주변|역 근처)(?=\s|$)/,
+    /([^\s、。,!?！？はがを]{1,16}?)(?:の近く|周辺|辺り|あたり|で(?=[^\s]))/,
+    /(?:^|在|[，,。！？\s])([^\s，,。！？在]{1,12}?)(?:附近|周边|周邊)/,
+  ]);
+}
+
+/** "By bus", "which bus goes to" — the way they asked to travel, and the sentence without it. */
+export function travelMode(text: string): { mode?: "bus" | "subway"; text: string } {
+  if (/\d+\s*(?:번|路|番)|\bbus\s*#?\d/i.test(text)) return { text };
+  const BY_BUS =
+    /\s*\b(?:by|on|using|with|take|taking|via)\s+(?:a\s+|the\s+)?bus(?:es)?\b|\s*버스(?:로|를?\s*타고|편으로)|バスで|(?:坐|搭|乘)(?:公交车?|公車|巴士)/i;
+  const BY_RAIL =
+    /\s*\b(?:by|on|using|with|take|taking|via)\s+(?:a\s+|the\s+)?(?:subway|metro)\b|\s*(?:지하철|전철)(?:로|을?\s*타고)|(?:地下鉄|電車)で|(?:坐|搭|乘)(?:地铁|地鐵|捷運)/i;
+  if (BY_BUS.test(text)) return { mode: "bus", text: text.replace(BY_BUS, " ").replace(/\s{2,}/g, " ").trim() };
+  if (BY_RAIL.test(text)) return { mode: "subway", text: text.replace(BY_RAIL, " ").replace(/\s{2,}/g, " ").trim() };
+  // "Which bus goes to Itaewon?" is the same question put the other way round.
+  const which =
+    /^(?:which|what)\s+bus(?:es)?\s+(?:goes?|runs?|do\s+i\s+take|should\s+i\s+take|can\s+i\s+take|to\s+take)\s*/i.exec(text) ??
+    /^(?:is|are)\s+there\s+(?:a|any)?\s*(?:direct\s+)?bus(?:es)?\s+(?=to\b|from\b)/i.exec(text);
+  if (which) return { mode: "bus", text: `how do I get ${text.slice(which[0].length)}` };
+  const ko = /^(.+?)\s*가는\s*버스/.exec(text);
+  if (ko) return { mode: "bus", text: `${ko[1]} 가는 길` };
+  const ja = /^(.+?)(?:行きの|に行く|へ行く)バス/.exec(text);
+  if (ja) return { mode: "bus", text: `${ja[1]}への行き方` };
+  const zh = /(?:去|到)(.+?)(?:的(?:公交|公車|巴士)|(?:坐|搭)?(?:几路|幾路|什么|什麼)(?:公交|公車|巴士|车|車))/.exec(text);
+  if (zh) return { mode: "bus", text: `怎么去${zh[1]}` };
+  return { text };
 }
 
 /** from → to extraction across the 4 languages. */
@@ -139,21 +183,51 @@ const reBusWord = /\b(?:bus(?:es)?)\b|버스|バス|公交|公車|巴士/i;
 const reBusNumber =
   /(?:bus|버스|バス|公交|公車|巴士)\s*#?\s*(\d{1,4}(?:-\d+)?[a-zA-Z]?)|#?\b(\d{1,4}(?:-\d+)?)\s*(?:번(?:\s*버스)?|番(?:バス)?|路|号线?公交)/iu;
 
+/** Words that ask when, not where. */
+const NOT_A_STOP = /^(?:언제\S*|몇\s*시\S*|몇\s*분\S*|지금|다음|오늘|여기|저기|거기|이|그|when|what time|next|now|here|there|it|me|いつ|何時|何分|次|今|ここ|什么时候|什麼時候|几点|幾點|多久|下一班|现在|現在|这里|這裡)$/i;
+
+/**
+ * The stop named in a question about a numbered bus.
+ *
+ * "강남역에서 146번 버스 언제 와?" was read as the bus at a stop called 언제, and
+ * the same question in Japanese and Chinese lost the station: each pattern
+ * looked after the number, and people say where they are standing first.
+ */
+export function busStopIn(text: string): string | undefined {
+  const t = text.replace(/[?？!！。.]+\s*$/u, "").trim();
+  const N = "(?:#?\\d{1,4}(?:-\\d+)?|[Nn]\\d{1,3})";
+  const tries = [
+    /\b(?:at|near|to|from|reach(?:es)?|stop(?:s|ping)? at)\s+(?!the\s+(?:next|bus)\b)(?:the\s+)?(.+?)(?:\s+(?:bus\s+)?stop)?(?=\s+(?:right|now|today|tonight|please|in\s+Seoul|when)\b|\s*[?.!,]|\s*$)/i,
+    new RegExp(`^(?:지금\\s*)?(.+?)(?:에서|에|으로|로)?\\s*(?:서울\\s*)?${N}\\s*번?\\s*(?:버스)?`, "u"),
+    new RegExp(`${N}\\s*번?\\s*(?:버스)?(?:가|는|은|이)?\\s*(.+?)(?:에|까지|으로|로)?\\s*(?:도착|언제|몇\\s*(?:분|시)|와|옴|오나|온)`, "u"),
+    /([^\s、。]+?(?:駅|バス停|停留所))(?:で|に|の|へ|から|まで)?/u,
+    new RegExp(`^(.+?)(?:で|に|の)\\s*${N}\\s*番`, "u"),
+    /(?:在|到|从|從)?([^\s，,。]+?(?:站|公交站))(?:的)?/u,
+    new RegExp(`^(?:在)?(.+?)的?\\s*${N}\\s*路`, "u"),
+    /(.+?)\s*정류장/u,
+  ];
+  for (const re of tries) {
+    const got = clean(re.exec(t)?.[1])
+      .replace(new RegExp(`^.*${N}\\s*(?:번|番|路|号|號)?\\s*(?:버스|バス|公交车?|公車|巴士|bus)?(?:가|는|은|이|は|が)?\\s*(?:什么时候|什麼時候|几点|幾點|多久|いつ|何時に?)?\\s*(?:到|来|來|に|へ)?`, "iu"), "")
+      .replace(/^(?:在|到|从|從)/u, "")
+      .replace(/(?:에서|에|で|に|の|的)$/u, "")
+      .trim();
+    if (got && got.length <= 40 && !NOT_A_STOP.test(got) && !reBusWord.test(got) && !/^\d+$/.test(got)) return got;
+  }
+  return undefined;
+}
+
 const ruleBus: Rule = (text) => {
   if (!reBusWord.test(text) && !/\d+\s*번/.test(text)) return null;
   const m = reBusNumber.exec(text);
   const busNumber = m ? (m[1] ?? m[2]) : null;
   if (!busNumber) return null; // "bus" without a route number → let other rules / search handle
   const city = findCity(text) ?? "Seoul";
-  const stop = firstMatch(text, [
-    /\b(?:at|near|to)\s+(?!the\b)(.+?)(?:\s+(?:station|stop|정류장))?\s*(?:\?|$)/i,
-    /버스\s*(?:타고\s*)?(.+?)\s*(?:도착|언제|몇\s*분|와|옴|오나)/,
-    /(.+?)\s*정류장/,
-    /で?(.+?)(?:駅|バス停)に/,
-    /到(.+?)站/,
-  ]);
+  const found = busStopIn(text);
+  // A city is where the bus runs, not where they are waiting.
+  const stop = found && findCity(found) && !/역|駅|站|station|terminal|터미널|airport|공항/i.test(found) ? undefined : found;
   const args: Record<string, unknown> = { busNumber, city };
-  if (stop && !reBusWord.test(stop)) args.dropOffStop = stop;
+  if (stop) args.dropOffStop = stop;
   return { tool: "trackBusArrival", args };
 };
 
@@ -167,6 +241,9 @@ const ruleSubway: Rule = (text) => {
   if (journey?.from && journey?.to && !/\b(?:next|last|first)\s+(?:train|subway|metro)|다음\s*열차|막차|次の電車|下一班/i.test(text)) {
     return null;
   }
+  // "How do I get to Itaewon by subway?" names where they are going, not where
+  // they are waiting.
+  if (journey?.to && reRouteWord.test(text)) return null;
   const args: Record<string, unknown> = {};
   const line = firstMatch(text, [/\bline\s*([0-9]+|[a-z가-힣]+)\b/i, /([0-9]+|[가-힣]+)\s*호선/, /([0-9]+)号线/]);
   if (line) args.line = line;
@@ -192,7 +269,8 @@ const ruleSubway: Rule = (text) => {
 const reRouteWord =
   /how (?:do|can) i get|how to get|get to|get there|way to|directions?|route|itinerary from|가는 법|가는 길|어떻게 가|거기 어떻게|경로|길찾기|行き方|どうやって行|どう行|まで行|乗り換え|怎[么麼](?:去|走)|如何前往|怎[么麼]到|路线|路線/i;
 
-const ruleRoute: Rule = (text) => {
+const ruleRoute: Rule = (raw) => {
+  const { mode, text } = travelMode(raw);
   // "How do I get a taxi / a SIM / my refund" is getting hold of something, not
   // going somewhere: the taxi button came back as "Where are you starting from?".
   if (/\bget (?:a|an|my|the|some)\s+(?:taxi|cab|sim|e-?sim|card|refund|tax refund|ticket|visa|phone|number|wi-?fi|receipt|table)\b/i.test(text)) {
@@ -207,11 +285,12 @@ const ruleRoute: Rule = (text) => {
   // "How do I get there?" / "そこまでどうやって行きますか" — the destination is in the
   // conversation, not in the sentence. Route anyway and let the slots fill it in;
   // asking "which place?" when the previous card named one reads as amnesia.
-  if (!pair) return reRouteWord.test(text) ? { tool: "getTransitRoute", args: {} } : null;
+  if (!pair) return reRouteWord.test(text) ? { tool: "getTransitRoute", args: mode ? { mode } : {} } : null;
   if (!reRouteWord.test(text) && !(pair.from && pair.to)) return null;
   const args: Record<string, unknown> = {};
   if (pair.from) args.from = pair.from;
   if (pair.to) args.to = pair.to;
+  if (mode) args.mode = mode;
   return { tool: "getTransitRoute", args };
 };
 
@@ -290,7 +369,7 @@ const ruleMenu: Rule = (text) => {
 const rePayment =
   // Train tickets first: "Can I book KTX tickets online?" was answered with a
   // guide to booking restaurant tables.
-  /\bktx\b|\bsrt\b|korail|train tickets?|기차표|승차권|card (?:was |got )?(?:declined|rejected|refused)|declined|t-?money|payment|pay(?:ing)? (?:with|by|for)|cash only|foreign card|credit card|카드.*(?:거절|안 ?되|안 ?돼|막혀)|결제|티머니|현금|계산|支払い?|決済|カード.*(?:使え|拒否)|刷卡|支付|付款|银联|信用卡/i;
+  /\bktx\b|\bsrt\b|korail|train tickets?|기차표|승차권|card (?:was |got )?(?:declined|rejected|refused)|declined|t-?money|payment|pay(?:ing)? (?:with|by|for)|cash only|foreign card|credit card|카드.*(?:거절|안 ?되|안 ?돼|막혀)|결제|티머니|현금|계산|支払い?|決済|カード.*(?:使え|拒否)|刷卡|(?:卡.{0,4}|刷)(?:不了|不能用|被拒)|支付|付款|银联|信用卡/i;
 
 const ruleAtmSpecific = /\batm\b|현금인출|현금 인출|출금|ATM|お金.*おろ|取钱|取款/i;
 
@@ -350,12 +429,7 @@ const ruleStore: Rule = (text) => {
   for (const [re, need] of STORE_NEEDS) {
     if (re.test(text)) {
       const args: Record<string, unknown> = { need };
-      const area = firstMatch(text, [
-        /\b(?:in|near|around|at)\s+(.+?)(?:\?|$)/i,
-        /(.+?)(?:에서|근처|주변|역 근처)/,
-        /(.+?)(?:の近く|周辺|あたり)/,
-        /(.+?)(?:附近|周边)/,
-      ]);
+      const area = areaIn(text);
       if (area) args.area = area;
       return { tool: "findForeignerFriendlyStore", args };
     }
@@ -437,14 +511,7 @@ const rePlaceSearch =
 const rulePlaceSearch: Rule = (text, lang) => {
   if (!rePlaceSearch.test(text)) return null;
   const args: Record<string, unknown> = { query: text, language: lang };
-  const area = firstMatch(text, [
-    // Stops before "on a rainy day": the area was read as "Seoul on a rainy day",
-    // which matched nothing, so the answer was "Nothing matched".
-    /\b(?:in|near|around|at)\s+(.+?)(?=\s+(?:on|for|with|during|when|if|this|tonight|today|tomorrow)\b|\?|$)/i,
-    /(.+?)(?:에서|근처|주변)/,
-    /(.+?)(?:の近く|周辺|辺り)/,
-    /(.+?)(?:附近|周边)/,
-  ]);
+  const area = areaIn(text);
   if (area) args.area = area;
   return { tool: "searchPlaceForeigner", args };
 };
@@ -476,8 +543,42 @@ const SAFETY_THREAT =
 const BODY_OR_SYMPTOM =
   /\b(?:my|his|her|the|a|an)\b|abdomen|abdominal|chest|stomach|head|back|leg|arm|ankle|knee|throat|tooth|eye|ear|pain|fever|blood|breath|side|body|가슴|배|머리|다리|팔|목|이빨/i;
 
+/** Rain, and somewhere to go: a list of places, not a forecast and not a day plan. */
+const RAIN_OR_INDOOR = /indoor|rainy|raining|\brain\b|실내|비\s*(?:올|오|와)|우천|屋内|室内|雨の日|雨が降|雨天|下雨/i;
+const SOMEWHERE = /place|spot|where|\bgo\b|visit|갈\s*만한|갈\s*곳|어디|곳|スポット|どこ|場所|行ける|地方|去哪|哪里|景点|好玩/i;
+const NOT_A_LIST = /weather|forecast|umbrella|wear|itinerar|\bplan\b|course|\bday trip|날씨|우산|코스|일정|天気|傘|コース|天气|雨伞|行程/i;
+
+/**
+ * The tool a model meant when it misspells one. "placePlaceForeigner" is place
+ * search, and dropping it answered a question about rain with a greeting.
+ */
+export function nearestTool(name: string, tools: string[]): string | undefined {
+  const plain = (s: string): string => s.toLowerCase().replace(/[^a-z]/g, "");
+  const said = plain(name);
+  const shared = (a: string, b: string): number => {
+    let n = 0;
+    while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
+    return n;
+  };
+  const best = tools.map((k) => ({ k, same: plain(k) === said ? 99 : shared(plain(k), said) })).sort((a, b) => b.same - a.same)[0];
+  return best && best.same >= 9 ? best.k : undefined;
+}
+
 export function criticalRoute(text: string): RouteHit | null {
-  const t = text ?? "";
+  // The rules are written in Simplified; 室內 is 室内.
+  const t = isTraditionalChinese(text ?? "") ? toSimplified(text) : (text ?? "");
+  // Tipping is one fact, and a model asked in Japanese answered it with nothing.
+  if (/\btip(?:s|ping)?\b(?! (?:for|on|about))|팁\s*(?:을|은|문화|줘|주|얼마|내)|チップ(?:は|を|が|の|文化)|小[费費]/i.test(t) && !/tips? (?:for|on|about)|travel tips?|여행\s*팁|꿀팁/i.test(t)) {
+    return { tool: "explainPayment", args: { situation: t.slice(0, 160) } };
+  }
+  // A card that will not go through is a payment question in every language.
+  if (/(?:卡|刷卡).{0,5}(?:刷不了|用不了|不能用|被拒|刷不出来)|カード.{0,8}(?:使えな|使えませ|拒否|通らな|通りませ)|카드.{0,8}(?:안\s?돼|안\s?되|안\s?먹|거절|막혔)|\bcard\b.{0,20}(?:declined|rejected|refused|not work|doesn'?t work|won'?t work)/i.test(t)) {
+    return { tool: "explainPayment", args: { situation: t.slice(0, 160) } };
+  }
+  if (RAIN_OR_INDOOR.test(t) && SOMEWHERE.test(t) && !NOT_A_LIST.test(t)) {
+    const area = areaIn(t) ?? findCity(t);
+    return { tool: "searchPlaceForeigner", args: { query: t, language: detectLang(t) ?? "en", ...(area ? { area } : {}) } };
+  }
   // "How much is a taxi from ICN to Hongdae?" is a fare question — decided before
   // the model, which otherwise answers it with a subway route. The payment card
   // has the metered-fare guidance and the airport ballpark.
@@ -507,10 +608,7 @@ export function criticalRoute(text: string): RouteHit | null {
   );
   if (practical) {
     const args: Record<string, unknown> = { need: practical[1] };
-    const where = firstMatch(t, [
-      /\b(?:in|near|around|at)\s+(.+?)(?:\?|$)/i,
-      /(.+?)(?:에서|근처|주변)/,
-    ]);
+    const where = areaIn(t);
     if (where) args.area = where;
     return { tool: "findForeignerFriendlyStore", args };
   }
@@ -556,8 +654,17 @@ export function criticalRoute(text: string): RouteHit | null {
     const area = raw && !BODY_OR_SYMPTOM.test(raw) ? raw : undefined;
     return { tool: "findForeignerFriendlyStore", args: { need: "emergency", ...(area ? { area } : {}) } };
   }
+  // "How do I get from Seoul to Busan?" went to the payment guide. Two places we
+  // can both put on a map and a way between them is a journey, and needs no model.
+  const trip = ruleRoute(t, "en");
+  if (trip?.tool === "getTransitRoute" && trip.args.from && trip.args.to && !ABOUT_MONEY.test(t) && !ABOUT_A_TRAIN.test(t)) {
+    if ([trip.args.from, trip.args.to].every((p) => resolvePlaceCoord(String(p)) || (String(p).length <= 12 && findCity(String(p))))) return trip;
+  }
   return null;
 }
+
+export const ABOUT_MONEY = /how much|\bpay|\bcost|\bfare|\bcard\b|결제|요금|얼마|카드|料金|いくら|払|カード|多少[钱錢]|[费費]用|付款|刷卡|(?<!打)卡(?!拉|通)|\btip|팁|チップ|小费/i;
+const ABOUT_A_TRAIN = /\b(?:next|last|first)\s+(?:train|subway|metro|bus)|다음\s*(?:열차|지하철)|막차|첫차|次の電車|終電|始発|下一班|末班|首班/i;
 /** Ordered rule chain — first hit wins. */
 const RULES: Rule[] = [
   ruleBus,
@@ -576,11 +683,16 @@ const RULES: Rule[] = [
 ];
 
 export function routeText(text: string, lang: Lang): RouteHit | null {
-  const trimmed = text.trim();
+  const trimmed = (isTraditionalChinese(text) ? toSimplified(text) : text).trim();
   if (!trimmed) return null;
   for (const rule of RULES) {
     const hit = rule(trimmed, lang);
     if (hit) return hit;
   }
   return null;
+}
+
+/** The stop named in a message that also names a bus number, or nothing. */
+export function criticalBus(text: string): string | undefined {
+  return reBusNumber.test(text) || /\b\d{1,4}\b/.test(text) ? (ruleBus(text, "en")?.args.dropOffStop as string | undefined) : undefined;
 }

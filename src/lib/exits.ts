@@ -23,7 +23,7 @@ export interface ExitHint {
   walk: string;
 }
 
-const EXITS: { match: RegExp; hint: ExitHint }[] = [
+export const EXITS: { match: RegExp; hint: ExitHint }[] = [
   {
     match: /gyeongbokgung|경복궁|景福宮|景福宫/i,
     hint: { station: "경복궁", exit: "5", walk: "Comes out inside the palace's ticket plaza — about 2 min." },

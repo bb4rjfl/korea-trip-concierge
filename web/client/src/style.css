@@ -241,7 +241,7 @@ body {
 }
 
 .md-body p {
-  margin: 6px 0;
+  margin: 12px 0;
 }
 
 .md-body ul,
@@ -333,15 +333,9 @@ body {
 }
 
 .photo-credit {
-  position: sticky;
-  right: 0;
-  align-self: flex-end;
-  flex: 0 0 auto;
-  font-size: 10px;
+  margin: 0 0 10px;
+  font-size: 11px;
   color: var(--ink-soft);
-  writing-mode: vertical-rl;
-  opacity: 0.75;
-  padding-left: 2px;
 }
 
 /* ----------------------------------- chips --------------------------------- */

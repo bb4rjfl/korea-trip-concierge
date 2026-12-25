@@ -27,7 +27,7 @@ export interface Access {
   note: string;
 }
 
-const ACCESS: Access[] = [
+export const ACCESS: Access[] = [
   // Seoul
   {
     // Not Namsangol Hanok Village, which is at the foot of the hill by Chungmuro.

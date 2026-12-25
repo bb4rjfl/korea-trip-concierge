@@ -134,7 +134,7 @@ describe("a taxi fare is not a taxi route", () => {
     expect(criticalRoute("인천공항에서 홍대 택시비 얼마야?")?.tool).toBe("explainPayment");
   });
   it("leaves a plain 'how do I get' to the route planner", () => {
-    expect(criticalRoute("How do I get from Incheon Airport to Hongdae?")).toBeNull();
+    expect(criticalRoute("How do I get from Incheon Airport to Hongdae?")?.tool).toBe("getTransitRoute");
   });
 });
 

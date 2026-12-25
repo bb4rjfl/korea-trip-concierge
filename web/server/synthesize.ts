@@ -31,12 +31,14 @@
  */
 
 import { llmEnabled } from "./llm.js";
-import { geminiGenerate } from "../../src/lib/sources/gemini.js";
+import { wrongLanguage } from "./script.js";
+import type { Lang } from "./router.js";
+import { generate } from "../../src/lib/sources/llmClient.js";
 
 /** What the traveller is standing in, as far as we can establish it. */
 export interface Situation {
   /** Seoul local time, so "now" means something. */
-  nowKST: string;
+  nowKST?: string;
   /** Live weather where they are, when we fetched it for this turn. */
   weather?: string;
   /** What we read out of their own words — pace, budget, diet, what to avoid. */
@@ -68,6 +70,9 @@ const SYSTEM = [
   "7. Keep the field that answers the question: a direction for an arrival time, an exit for a station, a price for a fare, a closed day for opening hours.",
   "8. Never mention tools, data sources, prompts, models, or that you were given facts.",
   "9. Never say whether a train, bus or flight is delayed, on time, cancelled or running normally unless the facts say exactly that. A timetable is not a status report.",
+  "",
+  "10. Mention the hour or the weather only when it changes what they should do.",
+  "11. Write EVERY sentence, label and description in the language you are asked for, opening-hours lines and place descriptions included. Only proper names stay as they are. Korean words not in the facts never appear.",
   "",
   "Length: shorter than the facts you were given, never longer.",
 ].join("\n");
@@ -301,38 +306,33 @@ const LANG_NAME: Record<string, string> = {
   zh: "Chinese",
 };
 
-interface GeminiResponse {
-  candidates?: { content?: { parts?: { text?: string }[] } }[];
-}
-
 /**
  * Compose the answer. Returns undefined whenever anything is off — no key, a
  * slow model, an empty reply, or a claim that did not come from the facts — and
  * the caller serves the deterministic card, which was always correct.
  */
 export async function synthesize(input: SynthesisInput): Promise<string | undefined> {
-  const key = (process.env.GEMINI_API_KEY ?? "").trim();
-  if (!key || !llmEnabled() || !input.card.trim()) return undefined;
+  if (!llmEnabled() || !input.card.trim()) return undefined;
   // A card this short is already the whole answer; rewriting it adds risk and
   // nothing else.
   if (input.card.length < 160) return undefined;
 
   const situation = [
-    `Local time in Korea: ${input.situation.nowKST}`,
+    input.situation.nowKST ? `Local time in Korea: ${input.situation.nowKST}` : "",
     input.situation.weather ? `Weather right now: ${input.situation.weather}` : "",
     input.situation.profile ? `What they have told us about themselves: ${input.situation.profile}` : "",
   ]
     .filter(Boolean)
     .join("\n");
 
-  const body = {
-    systemInstruction: { parts: [{ text: SYSTEM }] },
-    contents: [
+  try {
+    const reply = await generate(
       {
-        role: "user",
-        parts: [
+        system: SYSTEM,
+        messages: [
           {
-            text: [
+            role: "user",
+            content: [
               `THE TRAVELLER SAID:\n${input.said}`,
               "",
               `THEIR SITUATION:\n${situation}`,
@@ -343,22 +343,14 @@ export async function synthesize(input: SynthesisInput): Promise<string | undefi
             ].join("\n"),
           },
         ],
+        temperature: 0.3,
+        maxTokens: 1400,
       },
-    ],
-    generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: 1400,
-      // 2.5-flash is a thinking model and thinking tokens count against the
-      // budget; this runs on the request path.
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-  };
-
-  try {
-    const json = (await geminiGenerate(body, { timeoutMs: 6000 })) as GeminiResponse | null;
-    if (!json) return undefined;
-    const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (!text || text.length < 40) return undefined;
+      { timeoutMs: 6000, purpose: "compose" },
+    );
+    if (!reply || reply.truncated) return undefined;
+    const text = reply.text;
+    if (text.length < 40) return undefined;
 
     // The situation is fact too — a time or temperature quoted from it is
     // grounded even though it is not in the card.
@@ -375,6 +367,11 @@ export async function synthesize(input: SynthesisInput): Promise<string | undefi
     const status = inventedStatus(text, input.card);
     if (status) {
       console.warn(`[synth] discarded: a live status ("${status}") the facts do not state`);
+      return undefined;
+    }
+    const garbled = wrongLanguage(text, input.lang as Lang, `${input.card}\n${input.said}`);
+    if (garbled) {
+      console.warn(`[synth] discarded: ${garbled}`);
       return undefined;
     }
     return text;

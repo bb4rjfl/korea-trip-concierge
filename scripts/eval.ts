@@ -31,6 +31,7 @@
  */
 
 import "../src/lib/loadEnv.js";
+import { generate, llmAvailable } from "../src/lib/sources/llmClient.js";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { SCENARIOS, type Scenario, type Turn } from "../eval/scenarios.js";
 
@@ -98,7 +99,7 @@ interface Verdict {
   why: string;
 }
 
-const JUDGE_MODEL = process.env.EVAL_JUDGE_MODEL ?? "gemini-2.5-flash";
+const JUDGE_MODEL = process.env.EVAL_JUDGE_MODEL ?? "google/gemini-3.8-flash";
 
 const JUDGE_INSTRUCTIONS = `You are grading one turn of a chat with a Korea travel concierge used by foreign visitors.
 
@@ -120,42 +121,31 @@ Saying "I don't know" or "I don't cover that" honestly scores 3 when the expecta
 Reply as JSON only: {"score": 0-3, "why": "<one sentence, concrete>"}`;
 
 async function judge(said: string, expect: string, answer: string, previous?: string): Promise<Verdict> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return { pass: true, score: 2, why: "no judge key — deterministic checks only" };
+  if (!llmAvailable()) return { pass: true, score: 2, why: "no judge key — deterministic checks only" };
   // An expectation like "asking again gives a different day" is a comparison,
   // and the judge was being asked to make it without being shown the thing to
   // compare against. It filled the gap: three runs in a row it scored a course
   // sharing no stop with the previous one as "repeated several stops". A judge
   // that cannot see cannot be careful, so give it the previous answer.
   const before = previous ? `\n\nTHE PREVIOUS ANSWER, FOR COMPARISON:\n${previous.slice(0, 3000)}` : "";
-  const body = {
-    systemInstruction: { parts: [{ text: JUDGE_INSTRUCTIONS }] },
-    contents: [
+  try {
+    const reply = await generate(
       {
-        role: "user",
-        parts: [
+        system: JUDGE_INSTRUCTIONS,
+        messages: [
           {
-            text: `TRAVELLER SAID:\n${said}\n\nA GOOD ANSWER HERE:\n${expect}${before}\n\nTHE ANSWER GIVEN:\n${answer.slice(0, 6000)}`,
+            role: "user",
+            content: `TRAVELLER SAID:\n${said}\n\nA GOOD ANSWER HERE:\n${expect}${before}\n\nTHE ANSWER GIVEN:\n${answer.slice(0, 6000)}`,
           },
         ],
+        temperature: 0,
+        maxTokens: 1200,
+        json: true,
       },
-    ],
-    generationConfig: {
-      temperature: 0,
-      maxOutputTokens: 300,
-      responseMimeType: "application/json",
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-  };
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${JUDGE_MODEL}:generateContent?key=${encodeURIComponent(key)}`,
-      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+      { timeoutMs: 25_000, purpose: "judge", prefer: JUDGE_MODEL },
     );
-    const json = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    const raw = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
+    if (!reply) throw new Error("no reply");
+    const raw = reply.text;
     const parsed = JSON.parse(raw) as { score?: number; why?: string };
     const score = Math.max(0, Math.min(3, Number(parsed.score ?? 0)));
     return { pass: score >= 2, score, why: parsed.why ?? "" };

@@ -85,6 +85,10 @@ const BOOK_LINKS = [
  * two hours. The curated options stay as the fallback for a route the feeds
  * don't cover (and for Jeju, where the answer is "fly").
  */
+/** The answer is good without the timetable, and worse late. What arrives after is kept for the next one. */
+const inTime = (p: Promise<Departure[]>): Promise<Departure[]> =>
+  Promise.race([p.catch(() => []), new Promise<Departure[]>((r) => setTimeout(() => r([]), 5000).unref?.())]);
+
 export async function renderIntercity(from: string, to: string, hit: IntercityHit): Promise<string> {
   const far = hit.dest ?? hit.origin!;
   // The city we recognised, not the words it came in: asked "is my KTX from
@@ -102,8 +106,8 @@ export async function renderIntercity(from: string, to: string, hit: IntercityHi
   const [trains, buses] = island
     ? [[] as Departure[], [] as Departure[]]
     : await Promise.all([
-        trainsBetween(from, to, date).catch(() => []),
-        busesBetween(from, to, date).catch(() => []),
+        inTime(trainsBetween(from, to, date)),
+        inTime(busesBetween(from, to, date)),
       ]);
 
   const line = (d: Departure): string =>

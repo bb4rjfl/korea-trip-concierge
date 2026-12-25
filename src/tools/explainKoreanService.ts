@@ -225,7 +225,7 @@ export const SERVICES: ServiceGuide[] = [
     ],
     fallback: "Unsure? Your airline or the official sites can confirm what your nationality needs.",
     dated:
-      "⚠️ Rules change every year — **as of 2026**, K-ETA is **waived for 67 visa-waiver nationalities through Dec 31 2026**. **Always verify** at **k-eta.go.kr** and **e-arrivalcard.go.kr** before you fly.",
+      "⚠️ Rules change every year — K-ETA is **waived for the exempted visa-waiver nationalities (US, UK, Japan, Australia and others) through Dec 31 2027**. **Always verify** at **k-eta.go.kr** and **e-arrivalcard.go.kr** before you fly.",
   },
   {
     match: /(emergency|ambulance|hospital|sick|doctor|medical|pharmac|119|1339|약국|응급|병원|아파)/i,
@@ -233,8 +233,8 @@ export const SERVICES: ServiceGuide[] = [
     emoji: "🆘",
     blocker: "Not knowing which number to call for **English** help, or where to go after pharmacies close.",
     workaround: [
-      "**119** — ambulance & fire (free; has interpretation). **112** — police.",
-      "**1339** — medical advice / nearest ER. **1330** — 24h multilingual hotline that does **3-way medical interpretation**.",
+      "**119** — ambulance & fire, medical advice and the nearest open ER (free, 24h; has interpretation). **112** — police.",
+      "**1330** — 24h multilingual hotline that does **3-way medical interpretation**.",
       "Pharmacies (**약국**, green sign) close ~20:00–21:00 → after hours use a **24h pharmacy** or a hospital **ER** (foreign cards accepted).",
     ],
     fallback: "Carry your medicines' **generic names**; major hospitals have international clinics with English-speaking staff.",
@@ -266,7 +266,7 @@ export const SERVICES: ServiceGuide[] = [
   },
 ];
 
-const GENERIC: ServiceGuide = {
+export const GENERIC: ServiceGuide = {
   match: /.*/,
   label: "Korean services that assume you're a local",
   emoji: "🧭",
@@ -282,7 +282,7 @@ const GENERIC: ServiceGuide = {
  *  once the 2026 K-ETA waiver expires so we never serve "you don't need K-ETA"
  *  in 2027 (feasibility year-guard). */
 function entryDocsExpired(): boolean {
-  return todayKST() >= "2027-01-01";
+  return todayKST() >= "2028-01-01";
 }
 
 function render(g: ServiceGuide, matched: boolean): string {
@@ -301,7 +301,7 @@ function render(g: ServiceGuide, matched: boolean): string {
   if (g.label.startsWith("Entry documents") && entryDocsExpired()) {
     lines.push(
       "",
-      "**⚠️ Update:** the 2026 K-ETA waiver has **expired** — **K-ETA is required again**. Apply at **k-eta.go.kr** before you fly.",
+      "**⚠️ Update:** the K-ETA waiver we know of ran **through Dec 31 2027**. Check at **k-eta.go.kr** whether you need one before you fly.",
     );
   } else if (g.dated) {
     lines.push("", `📅 _${g.dated}_`);

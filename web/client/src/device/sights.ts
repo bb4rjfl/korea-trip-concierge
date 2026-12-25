@@ -13,8 +13,8 @@ import { DEVICE_STRINGS, distance, fill, walkMinutes, type Lang } from "./string
 import { askChip, directionsChip, kakaoDirections, kakaoPin, metres, HERE_LABEL, type DeviceCard, type Fix } from "./card.js";
 import type { Chip } from "../api.js";
 
-/** [content id, title, lat × 10⁵, lng × 10⁵, content type, has a photo] — see sightsIndex.ts. */
-export type SightRow = [string, string, number, number, number, 0 | 1];
+/** [content id, title, lat × 10⁵, lng × 10⁵, content type, has a photo, is medical tourism] — see sightsIndex.ts. */
+export type SightRow = [string, string, number, number, number, 0 | 1, 1?];
 
 const files = new Map<Lang, Promise<SightRow[]>>();
 
@@ -35,6 +35,17 @@ function listings(lang: Lang): Promise<SightRow[]> {
 }
 
 const HOSPITAL = /병원|의원|치과|hospital|clinic|病院|医院|醫院|診療|诊所/i;
+/** "Gangnam", "Insadong" — a neighbourhood with a listing of its own. They are standing in it. */
+const AREA_NAME = /^(?:Gangnam|Samsung|Myeongdong|Hongdae|Itaewon|Insadong|Sinchon|Apgujeong|Cheongdam|Jongno|Jamsil|Seocho)(?:[ -]?(?:dong|gu|Gangnam))?$/i;
+export function isAnArea(title: string): boolean {
+  const bare = title.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  return AREA_NAME.test(bare) || /^[가-힣]{2,4}(?:구|동)$/.test(bare);
+}
+const COMPANY = /\b(?:Co\.?,?\s*Ltd|Corp(?:oration)?\.?|Inc\.?|LLC|Agency)\b|주식회사|\(주\)|㈜|株式会社|有限公司/i;
+export function isACompany(title: string): boolean {
+  // KEPCO Art Center belongs to a corporation and is a concert hall.
+  return COMPANY.test(title) && !/museum|gallery|art|theat|hall|center|centre|park|박물관|미술관|센터|공원|극장/i.test(title);
+}
 /** Walking distance, then a bus ride's worth when the walk turns up too little. */
 const NEAR_M = 1500;
 const FAR_M = 4000;
@@ -57,8 +68,10 @@ export interface Sight {
  */
 export function pickSights(rows: SightRow[], at: Fix, medical = false): { picked: Sight[]; reach: number } {
   const all: Sight[] = [];
-  for (const [id, title, lat5, lng5, type, photo] of rows) {
-    if (!medical && HOSPITAL.test(title)) continue;
+  for (const [id, title, lat5, lng5, type, photo, clinic] of rows) {
+    // The board's classification first, the name as a backstop for what it misfiles.
+    if (Boolean(clinic) !== medical) continue;
+    if (!medical && (HOSPITAL.test(title) || isAnArea(title) || isACompany(title))) continue;
     const p = { lat: lat5 / 1e5, lng: lng5 / 1e5 };
     const m = metres(at, p);
     if (m > FAR_M) continue;

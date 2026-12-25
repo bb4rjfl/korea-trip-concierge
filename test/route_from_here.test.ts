@@ -15,7 +15,6 @@
 
 import { describe, it, expect, beforeAll } from "vitest";
 import { WHERE_I_AM, getTransitRoute } from "../src/tools/getTransitRoute.js";
-import { nearThePlace, type BusStop } from "../src/lib/sources/busRoute.js";
 import { handleChat } from "../web/server/orchestrator.js";
 
 describe("an origin that means 'wherever I am'", () => {
@@ -64,7 +63,7 @@ describe("the route planner asks for an origin with a button that can answer it"
 describe("the web client is told to find the traveller, not to resend the words", () => {
   beforeAll(() => {
     // Deterministic: the rule router, no composing layer, no translation.
-    delete process.env.GEMINI_API_KEY;
+    delete process.env.BIZROUTER_API_KEY;
   });
 
   it("marks the 📍 button as a location action: the route, for the phone to plan", async () => {
@@ -100,28 +99,5 @@ describe("the web client is told to find the traveller, not to resend the words"
     // The repeat is still named — it is honest — just without the list advice.
     expect(body).toMatch(/same answer as above/i);
     expect(body).not.toMatch(/cuisine/i);
-  });
-});
-
-describe("a stop is only at a place if it is near it", () => {
-  // Real coordinates from the Seoul bus API for a search on 강남.
-  const stops: BusStop[] = [
-    { stId: "1", arsId: "23440", name: "LH수서.디아크리온강남아파트", lat: 37.479078, lng: 127.105708 },
-    { stId: "2", arsId: "23813", name: "강남역", lat: 37.4985037086, lng: 127.0300921798 },
-    { stId: "3", arsId: "22859", name: "강남역.삼성전자", lat: 37.4970515618, lng: 127.0278698411 },
-    { stId: "4", arsId: "99999", name: "강남어딘가", lat: undefined, lng: undefined },
-  ];
-
-  it("drops the namesake seven kilometres away", () => {
-    const kept = nearThePlace(stops, "강남").map((s) => s.name);
-    expect(kept).toContain("강남역");
-    expect(kept).toContain("강남역.삼성전자");
-    expect(kept).not.toContain("LH수서.디아크리온강남아파트");
-  });
-
-  it("leaves a name it cannot place untouched", () => {
-    // 뱅뱅사거리 is specific enough that every match really is there.
-    const junction: BusStop[] = [{ stId: "5", arsId: "22001", name: "뱅뱅사거리", lat: 37.4885, lng: 127.0343 }];
-    expect(nearThePlace(junction, "뱅뱅사거리xyz-unplaceable")).toEqual(junction);
   });
 });

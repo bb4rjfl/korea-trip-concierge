@@ -49,8 +49,10 @@ export async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
   timeoutMs: number = EXTERNAL_API_TIMEOUT_MS,
+  /** What to trip when this keeps failing, if not the whole host. */
+  circuit?: string,
 ): Promise<Response> {
-  const host = hostOf(url);
+  const host = circuit ?? hostOf(url);
   const state = breaker.get(host);
   if (state && state.openUntil > Date.now()) {
     throw new ExternalApiError(`${host} is not responding — skipping while it recovers`);

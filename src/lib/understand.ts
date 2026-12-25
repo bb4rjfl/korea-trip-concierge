@@ -72,7 +72,7 @@ const QUALITIES: [RegExp, string][] = [
 const DIETS: [RegExp, string][] = [
   // Japanese writes it both ways; only ヴィーガン was here, so ビーガン read as nothing.
   [/\bvegan\b|비건|ヴィーガン|ビーガン|完全菜食|[纯純]素/i, "vegan"],
-  [/vegetarian|채식|ベジタリアン|素食/i, "vegetarian"],
+  [/vegetarian|채식|ベジタリアン|菜食主義|素食|吃素/i, "vegetarian"],
   [/halal|무슬림|할랄|ハラル|清真|穆斯林/i, "halal"],
   [/kosher|코셔|コーシャ|洁食|潔食/i, "kosher"],
   [/no pork|pork.?free|돼지고기 ?(?:안|못|빼)|豚肉(?:抜き|なし)|不吃猪肉|無豬肉/i, "no-pork"],
@@ -87,7 +87,7 @@ const DIETS: [RegExp, string][] = [
  * want an essay on Korean card acceptance, they want the next thing to try.
  */
 const URGENT =
-  /what (?:do|should) i do (?:now|next)?|right now|what now|stuck|stranded|died|dead battery|no (?:cash|money|phone|battery|signal)|locked out|missed the last|declined|rejected|not working|won'?t work|help\b|지금 ?어떻게|어떡해|큰일|막차 ?놓|배터리 ?없|현금 ?없|안 ?돼|どうすれば|困って|どうしよう|終電|怎[么麼][办辦]|没[电電]了|没[现現]金|不能用/i;
+  /what (?:do|should) i do (?:now|next)?|right now|what now|stuck|stranded|died|dead battery|no (?:cash|money|phone|battery|signal)|locked out|missed the last|declined|rejected|not working|won'?t work|help\b|지금 ?어떻게|어떡|어쩌지|어쩌죠|어떻게 ?해야|거절|막혔|큰일|막차 ?놓|배터리 ?없|현금 ?없|안 ?돼|どうすれば|使えません|使えなかった|使えない|拒否され|断られ|困って|どうしよう|終電|怎[么麼][办辦]|没[电電]了|没[现現]金|不能用|用不了|刷不[了过過]|被拒|拒[绝絕]/i;
 
 /** They asked about the present moment, which a general card does not answer. */
 const RIGHT_NOW =

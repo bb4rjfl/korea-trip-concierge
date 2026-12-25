@@ -55,7 +55,7 @@ describe("mapLinks", () => {
     const d = directionsLinks("Seoul Station", "Gangnam");
     expect(d).toContain("map.kakao.com/?sName=");
     expect(d).toContain("eName=");
-    expect(d).toContain(encodeURIComponent("Gangnam"));
+    expect(d).toContain(`sName=${encodeURIComponent("서울역")}&eName=${encodeURIComponent("강남")}`);
     expect(directionsLinks("Seoul", "")).toBe("");
   });
 });

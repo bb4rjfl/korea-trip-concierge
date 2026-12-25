@@ -31,8 +31,10 @@ import {
   type SeoulContent,
 } from "../lib/sources/visitseoul.js";
 import { resolvePlaceCoord, findPlaceInText } from "../lib/places.js";
-import { similarity, cjkToKorean } from "../lib/fuzzy.js";
+import { similarity, cjkToKorean, normalizeName } from "../lib/fuzzy.js";
 import { mapLinks, mapLinksAt } from "../lib/maplinks.js";
+import { indoorPicks } from "../lib/openNow.js";
+import { getWeather, resolveCity } from "../lib/sources/weatherair.js";
 import type { Choice } from "../lib/footer.js";
 import type { ToolDef } from "./types.js";
 
@@ -155,8 +157,29 @@ export function asksAboutEvents(text: string): boolean {
   );
 }
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** "Next month", "in January", "3월": the first and last day of it. */
+export function monthAsked(text: string, today: string): { from: string; to: string } | undefined {
+  const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  let month: number | undefined;
+  if (/next month|다음\s*달|来月|下个月|下個月/i.test(text)) month = (m % 12) + 1;
+  else {
+    const en = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|t(?:ember)?|ober|ember)?\b/i.exec(text)?.[1];
+    const num = /(?<!\d)(1[0-2]|[1-9])\s*(?:월|月)/.exec(text)?.[1];
+    // "May" and "march" are also verbs; a month is asked for with a word before it.
+    if (en && (!/^(?:may|mar)$/i.test(en) || /\b(?:in|during|this|next|for|of|early|late|mid)[ -](?:may|mar(?:ch)?)\b/i.test(text))) month = MONTHS.indexOf(en.toLowerCase()) + 1;
+    else if (num) month = Number(num);
+  }
+  if (!month) return undefined;
+  const year = month < m ? y + 1 : y;
+  const mm = String(month).padStart(2, "0");
+  const first = `${year}${mm}01`;
+  const now = today.replace(/-/g, "");
+  return { from: first < now ? now : first, to: `${year}${mm}${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}` };
+}
+
 /** Dated events, with the dates leading — that is what makes them useful. */
-function renderFestivals(list: Festival[], areaLabel?: string): string {
+function renderFestivals(list: Festival[], areaLabel?: string, month?: { from: string; to: string }): string {
   const fmt = (ymd: string): string => `${ymd.slice(4, 6)}/${ymd.slice(6, 8)}`;
   const lines = list.map((f, i) => {
     const when = f.startDate === f.endDate ? fmt(f.startDate) : `${fmt(f.startDate)}–${fmt(f.endDate)}`;
@@ -164,7 +187,7 @@ function renderFestivals(list: Festival[], areaLabel?: string): string {
     return `**${i + 1}. ${f.title}** · _${when}_${where}\n   ${mapLinks(f.title)}`;
   });
   return [
-    `🎉 **On around ${areaLabel ?? "Korea"} right now** — _festivals from Korea Tourism data_`,
+    `🎉 **On around ${areaLabel ?? "Korea"} ${month ? `${fmt(month.from)}–${fmt(month.to)}` : "right now"}** — _festivals from Korea Tourism data_`,
     "",
     ...lines,
     "",
@@ -372,6 +395,7 @@ async function venuesWithHours(
   areaLabel?: string,
   said = "",
   anchor?: { lat: number; lng: number },
+  unseen: <T>(items: T[], name: (t: T) => string) => T[] = (items) => items,
 ): Promise<string | undefined> {
   const reading = understand(`${said} ${query}`.trim());
   // Deep, because the corpus also indexes the live tourism results, and those
@@ -381,7 +405,7 @@ async function venuesWithHours(
   // shortlist cannot recover what never made the shortlist.
   const found = await search(expandQuery(query, reading), { kinds: ["spot", "landmark"], limit: 24 }).catch(() => []);
   if (!found.length || !confident(found)) return undefined;
-  const known = found
+  const known = unseen(found, (h) => h.doc.title)
     .filter((h) => h.doc.hours && !shouldAvoid(reading, `${h.doc.title} ${h.doc.text}`))
     // Somewhere else is not an answer to a question about here. Where an area
     // was named and we know where the venue is, hold it to that area; a venue
@@ -864,6 +888,7 @@ async function trySeoul(
   area: string,
   cat: string | undefined,
   language: ReturnType<typeof normalizeLang>,
+  unseen: <T>(items: T[], name: (t: T) => string) => T[] = (items) => items,
 ): Promise<string | undefined> {
   // "It's raining — where can I go indoors?" must actually return sheltered
   // places: target museums/galleries (Cultural Facilities), then drop outdoor ones.
@@ -880,7 +905,7 @@ async function trySeoul(
     // sights in Seoul" came back as luggage lockers. Anchor generic sightseeing on
     // the culture node instead of asking for "anything".
     const effectiveCat = vsCat ?? (kw ? undefined : VS_CATEGORY.culture);
-    let vs = await searchSeoulContent({ category: effectiveCat, keyword: kw, language, limit: 8 });
+    let vs = await searchSeoulContent({ category: effectiveCat, keyword: kw, language, limit: 20 });
     if (vs.length < 3) {
       const broaden = effectiveCat ?? VS_CATEGORY.culture; // generic discovery → things to see
       const more = await searchSeoulContent({ category: broaden, keyword: kw, language, limit: 8 });
@@ -908,12 +933,25 @@ async function trySeoul(
       }
       vs = sheltered;
     }
-    vs = vs.slice(0, 6);
+    vs = unseen(vs, (c) => c.title).slice(0, 6);
     if (!vs.length) return undefined;
     return renderSeoul(query, await enrichForLinks(vs), indoor);
   } catch {
     return undefined; // fall through to national grounding
   }
+}
+
+/** The live reading for Seoul in one line, or nothing if the feed is slow — never a guess. */
+async function weatherNow(): Promise<string | undefined> {
+  if (!hasKey("BUS_API_KEY")) return undefined;
+  const w = await Promise.race([
+    getWeather(resolveCity("Seoul")).catch(() => undefined),
+    new Promise<undefined>((r) => setTimeout(() => r(undefined), 1800).unref?.()),
+  ]);
+  if (!w) return undefined;
+  const bits = [w.tempC != null ? `${w.tempC}°C` : "", w.sky ?? "", w.precip ?? "", w.rainProb != null ? `rain chance ${w.rainProb}%` : ""];
+  const line = bits.filter(Boolean).join(" · ");
+  return line ? `_Seoul right now: ${line} (Korea Meteorological Administration)_` : undefined;
 }
 
 export const searchPlaceForeigner: ToolDef = {
@@ -935,6 +973,10 @@ export const searchPlaceForeigner: ToolDef = {
           "about themselves — 'exhausted from shopping' becomes 'quiet indoor place', and the thing they " +
           "wanted avoided disappears. Pass their words and the search reads them.",
       ),
+    alreadyShown: z
+      .string()
+      .optional()
+      .describe("Places already shown in this conversation, separated by ' | '. Pass when they ask for something else; these are left out."),
     area: z.string().optional().describe("Optional area/neighborhood to focus on."),
     category: z.string().optional().describe("Optional category: food, cafe, attraction, shopping, culture."),
     language: z
@@ -965,8 +1007,35 @@ export const searchPlaceForeigner: ToolDef = {
     // and Seoul's free official guided walking tours (D-034). Otherwise the generic
     // city-wide must-see lead (P-V2/D-021). "" for dining/specific. Prepended to
     // whichever result path runs.
+    const seen = String(args.alreadyShown ?? "")
+      .split("|")
+      .map((n) => normalizeName(n))
+      .filter((n) => n.length > 2);
+    /** "Something else" means places they have not been shown. */
+    const unseen = <T>(items: T[], name: (t: T) => string): T[] =>
+      seen.length ? items.filter((it) => !seen.some((x) => normalizeName(name(it)) === x || (x.length > 6 && normalizeName(name(it)).includes(x)))) : items;
     const program = guidedTourLead(query) || templeStayLead(query);
-    const mustSee = program || (cat !== "food" ? cityMustSeeLead(query, area) : "");
+    const mustSee = seen.length ? "" : program || (cat !== "food" ? cityMustSeeLead(query, area) : "");
+
+    // Somewhere out of the rain. Only we know the hour, the reading and each
+    // place's hours, so this is answered from those before any search is run.
+    const wantsShelter = isIndoorIntent(`${query} ${String(args.said ?? "")}`);
+    const elsewhere = city !== undefined && !isSeoulText(area) && !isSeoulText(query);
+    if (wantsShelter && !elsewhere && (cat === undefined || cat === "attraction" || cat === "culture") && !asksAboutEvents(query)) {
+      const local = area && SEARCH_CITY_RE.test(area.trim()) ? undefined : neighbourhoodAnchor(area, area);
+      const picks = indoorPicks({
+        weather: await weatherNow(),
+        ...(local ? { area: areaLabel, anchor: local } : {}),
+        exclude: seen.length ? String(args.alreadyShown).split("|").map((n) => n.trim()) : [],
+      });
+      if (picks) {
+        return ok(picks.markdown, [
+          { emoji: "🕒", cmdEn: `Is ${picks.first} open right now?`, descEn: "hours + weather" },
+          { emoji: "🚇", cmdEn: `How do I get to ${picks.first}?`, descEn: "public-transit route" },
+          { emoji: "🔄", cmdEn: "Show me something else", cmdKo: "다른 거 보여줘", descEn: "other places" },
+        ]);
+      }
+    }
 
     // "What's on while I'm here?" is a question about dates, not names, and the
     // keyword search could never answer it — a festival is defined by when it
@@ -981,11 +1050,12 @@ export const searchPlaceForeigner: ToolDef = {
     }
 
     if (asksAboutEvents(query)) {
-      const festivals = await searchFestivals({ from: todayKST().replace(/-/g, ""), language, limit: 6 }).catch(
+      const month = monthAsked([args.said, query].filter(Boolean).join(" "), todayKST());
+      const festivals = await searchFestivals({ from: month?.from ?? todayKST().replace(/-/g, ""), to: month?.to, language, limit: 6 }).catch(
         () => [],
       );
       if (festivals.length) {
-        return ok(renderFestivals(festivals, areaLabel), searchChoices(areaLabel, false));
+        return ok(renderFestivals(festivals, areaLabel, month), searchChoices(areaLabel, false));
       }
     }
 
@@ -1012,7 +1082,7 @@ export const searchPlaceForeigner: ToolDef = {
     // below (stronger for restaurants); any VisitSeoul gap falls through to the
     // national grounding sources (TourAPI/POI).
     if (cat !== "food" && hasKey("VISITSEOUL_API_KEY") && (isSeoulText(area) || isSeoulText(query) || forceSeoulTemple)) {
-      const seoul = await trySeoul(query, area, cat, language);
+      const seoul = await trySeoul(query, area, cat, language, unseen);
       if (seoul) return ok(mustSee + seoul, searchChoices(areaLabel, cat === "food"));
     }
 
@@ -1026,13 +1096,14 @@ export const searchPlaceForeigner: ToolDef = {
         // out-of-town name matches were filtered out.
         const coord =
           resolvePlaceCoord(area) ?? resolvePlaceCoord(query) ?? findPlaceInText(query) ?? findPlaceInText(area) ?? city;
-        const pois = await searchForeignerPois({
+        const found = await searchForeignerPois({
           area: area || searchTerms(query) || query,
           query: what,
           nativeQuery: query,
           coord: coord ? { lat: coord.lat, lng: coord.lng } : undefined,
-          limit: 6,
+          limit: 20,
         });
+        const pois = unseen(found, (x) => x.name).slice(0, 6);
         if (pois.length) return ok(renderPois(query, pois, areaLabel ?? area), searchChoices(areaLabel, true));
       } catch {
         /* fall through to TourAPI */
@@ -1063,7 +1134,7 @@ export const searchPlaceForeigner: ToolDef = {
     // Started here rather than at the return, so consulting our own knowledge
     // runs inside the window the tourism API is already taking rather than
     // after it.
-    const knowAhead = venuesWithHours(query, areaLabel, String(args.said ?? ""), neighbourhoodAnchor(area, query)).catch(
+    const knowAhead = venuesWithHours(query, areaLabel, String(args.said ?? ""), neighbourhoodAnchor(area, query), unseen).catch(
       () => undefined,
     );
     try {
@@ -1073,9 +1144,9 @@ export const searchPlaceForeigner: ToolDef = {
       const places = withinReach(
         ofRequestedKind(
           query,
-          (await searchPlacesAny(candidates, { category: cat, limit: 5, language })).filter(
-            (p) => !IS_AN_EVENT.test(p.title),
-          ),
+          unseen(await searchPlacesAny(candidates, { category: cat, limit: seen.length ? 15 : 5, language }), (p) => p.title)
+            .filter((p) => !IS_AN_EVENT.test(p.title))
+            .slice(0, 5),
         ),
         anchorCoord,
         reachKm,

@@ -4,13 +4,15 @@ import { SERVICE_NAME } from "../lib/constants.js";
 import { ok } from "../lib/responses.js";
 import {
   resolvePersonas,
-  composeCourse,
+  composeCourse, isIndoorSpot,
   haversineKm,
   type Duration,
   type DayPlan,
   type PersonaDef,
   type City,
   type Spot,
+  STRENUOUS,
+  whereIs,
 } from "../lib/courses.js";
 import { livePool } from "../lib/livePool.js";
 import { readProfile, profileNote, isEmptyProfile } from "../lib/profile.js";
@@ -96,7 +98,8 @@ function areaTag(area: string): string {
 function renderDay(d: DayPlan): string[] {
   const lines = [`**${d.title}**`];
   for (const s of d.stops) {
-    lines.push(`${s.block}`);
+    // A blank line first, or the heading joins the item above it.
+    lines.push("", `${s.block}`);
     const note = s.spot.note ? ` — ${s.spot.note}` : "";
     lines.push(`- **${s.spot.name}**${areaTag(s.spot.area)}${note}`);
     // The station and exit, where the city's own data gave us one. A place name
@@ -223,6 +226,8 @@ function shortName(name: string): string {
   return trimmed.length > 34 ? `${trimmed.slice(0, 33).trimEnd()}…` : trimmed;
 }
 
+const NOT_ONE_PLACE = /studio|salon|^Korean BBQ|^Chimaek|^Jjimjilbang|derma|goods shops|agency streets|gukbap|^Milmyeon|black pork \/|ssambap/i;
+
 export const recommendTripCourse: ToolDef = {
   name: "recommendTripCourse",
   description:
@@ -308,7 +313,9 @@ export const recommendTripCourse: ToolDef = {
     // A plan that ignores the sky is a brochure. If it is raining or the forecast
     // says it will be, shelter the day without being asked — and say why, because
     // a course that quietly changed shape is confusing.
-    let indoor = isIndoorIntent(blob);
+    // "It started raining, change it" is said in the conversation, not in the city or the theme.
+    let indoor = isIndoorIntent(`${blob} ${String(args.notes ?? "")}`);
+    const asked = indoor;
     let weatherNote = "";
     if (!indoor) {
       // Whether it is raining shapes the day; waiting on the forecast should not
@@ -373,18 +380,23 @@ export const recommendTripCourse: ToolDef = {
     // How far apart the day is, said next to the constraint it answers. Someone
     // who told us their mother walks slowly should read "you can walk the whole
     // day" before the itinerary, not underneath it.
-    const located = (course.days[0]?.stops ?? [])
-      .map((st) => st.spot)
-      .filter((sp): sp is Spot & { lat: number; lng: number } => sp.lat != null && sp.lng != null);
-    if (located.length >= 2) {
+    const stopsToday = (course.days[0]?.stops ?? []).map((st) => st.spot).filter((sp) => sp.area !== "anywhere");
+    const located = stopsToday.map(whereIs).filter((p): p is { lat: number; lng: number } => Boolean(p));
+    // "Every stop" is a promise about every stop, the unplaceable one included.
+    if (located.length >= 2 && located.length === stopsToday.length) {
       let spread = 0;
       for (const a of located) for (const b of located) spread = Math.max(spread, haversineKm(a, b));
-      if (spread <= 3) {
-        lines.push(`_🧭 Every stop is within **${spread.toFixed(1)} km** of the others — the whole day is walkable, no climbs._`);
+      const steep = (course.days[0]?.stops ?? []).some((st) => STRENUOUS.test(`${st.spot.name} ${st.spot.note}`));
+      // "Walkable all day" is no comfort to someone who just said it is raining.
+      if (asked) {
+        // said by the rain line below
+      } else if (spread <= 3) {
+        lines.push(`_🧭 Every stop is within **${spread.toFixed(1)} km** of the others — the whole day is walkable${steep ? "" : ", no climbs"}._`);
       } else if (spread <= 6) {
         lines.push(`_🧭 The day spans about **${spread.toFixed(1)} km** — one short subway hop end to end._`);
       }
     }
+    if (asked && course.days.every((d) => d.stops.every((st) => isIndoorSpot(st.spot)))) weatherNote = "_☔ Rain plan — every stop is indoors or under a roof._";
     if (weatherNote) lines.push("", weatherNote);
     if (over) lines.push("", "_(Longer trip? Here's a strong 3-day base — extend by repeating a day with a fresh persona, theme, or city.)_");
     for (const d of course.days) {
@@ -423,7 +435,8 @@ export const recommendTripCourse: ToolDef = {
     // One-click routing: name the first two stops so the route chip lands straight in
     // getTransitRoute (strip the trailing "(...)" / "— ..." so the chip stays short).
     const short = (n: string) => n.split(/\s\(|\s—|—/)[0].trim();
-    const d0 = course.days[0]?.stops ?? [];
+    // A haircut or fried chicken is a stop, and nowhere in particular to be routed to.
+    const d0 = (course.days[0]?.stops ?? []).filter((st) => !NOT_ONE_PLACE.test(st.spot.name));
     const routeChip: Choice =
       d0.length >= 2
         ? { emoji: "🚇", cmdEn: `How do I get from ${short(d0[0].spot.name)} to ${short(d0[1].spot.name)}?`, descEn: "route between the first stops" }

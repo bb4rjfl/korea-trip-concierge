@@ -57,7 +57,7 @@ export const TOOL_EMOJI: Record<string, string> = {
 export const STRINGS: Record<Lang, Strings> = {
   en: {
     tagline: "Real-time travel help, mid-trip",
-    placeholder: "Ask anything — weather, buses, menus, payments…",
+    placeholder: "Ask about your trip",
     send: "Send",
     thinking: "Checking live data…",
     statusRouting: "Understanding your question…",
@@ -89,7 +89,7 @@ export const STRINGS: Record<Lang, Strings> = {
   },
   ko: {
     tagline: "여행 중 실시간 도우미",
-    placeholder: "무엇이든 물어보세요 — 날씨, 버스, 메뉴, 결제…",
+    placeholder: "무엇이든 물어보세요",
     send: "전송",
     thinking: "실시간 데이터 확인 중…",
     statusRouting: "질문 이해하는 중…",
@@ -121,7 +121,7 @@ export const STRINGS: Record<Lang, Strings> = {
   },
   ja: {
     tagline: "旅の途中のリアルタイム・ヘルプ",
-    placeholder: "何でも聞いてください — 天気、バス、メニュー、決済…",
+    placeholder: "何でも聞いてください",
     send: "送信",
     thinking: "ライブデータを確認中…",
     statusRouting: "ご質問を理解しています…",
@@ -153,7 +153,7 @@ export const STRINGS: Record<Lang, Strings> = {
   },
   zh: {
     tagline: "旅途中的实时帮手",
-    placeholder: "随便问 — 天气、公交、菜单、支付…",
+    placeholder: "想问什么都可以",
     send: "发送",
     thinking: "正在查询实时数据…",
     statusRouting: "正在理解你的问题…",

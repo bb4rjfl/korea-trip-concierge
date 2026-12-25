@@ -16,6 +16,7 @@ import { inferCategory, foodKeyword } from "../../src/tools/searchPlaceForeigner
 import { geocode, toStationName } from "../../src/tools/getTransitRoute.js";
 import { exitLine } from "../../src/lib/exits.js";
 import { accessFor } from "../../src/lib/access.js";
+import { busesTo, forPhone } from "../../src/lib/sources/seoulBus.js";
 
 type Search = Pick<NearbyTask, "queries" | "radius" | "order" | "pharmacyOnly" | "noFood" | "searchKo">;
 
@@ -162,6 +163,19 @@ const MEDICAL = /hospital|clinic|doctor|medical|병원|의원|病院|医院|醫�
  * translates it with the rest of the answer.
  */
 export function nearbyTaskFor(tool: string, args: Record<string, unknown>, said: string): DeviceTask | undefined {
+  if (asksForEssentials(said)) {
+    return {
+      kind: "nearby",
+      need: "essentials",
+      queries: [{ category: "CS2" }, { category: "PM9" }, { category: "BK9" }],
+      radius: 1000,
+      order: "distance",
+      perQuery: 2,
+      noFood: true,
+      searchKo: "편의점",
+      tip: "🏧 Convenience stores (CU, GS25, 7-Eleven) usually have a Global ATM that takes foreign cards.",
+    };
+  }
   const str = (k: string): string => (typeof args[k] === "string" ? String(args[k]).trim() : "");
   if (ASKS_FOR_TOILET.test(said) && tool !== "trackSubwayArrival") {
     return { kind: "nearby", need: "toilet", ...TOILET, tip: TOILET_TIP };
@@ -190,13 +204,21 @@ export function nearbyTaskFor(tool: string, args: Record<string, unknown>, said:
   return undefined;
 }
 
+/** "Essentials near me" — no one thing, the few everybody ends up needing. */
+export function asksForEssentials(text: string): boolean {
+  return /\bessentials\b|필수\s*시설|편의\s*시설|必要な施設|生活施設|必需(?:设施|設施)|生活设施/i.test(text ?? "");
+}
+
 /**
  * A route that starts wherever the traveller is. The destination is somewhere
  * they named, not somewhere they are, so it is looked up here: the phone gets
  * where it is, the station it is reached by, and which exit to take.
  */
-export async function routeTaskFor(to: string): Promise<DeviceTask> {
+export async function routeTaskFor(to: string, mode?: "bus" | "subway"): Promise<DeviceTask> {
   const dest = await geocode(to).catch(() => undefined);
+  // Which buses go there depends on the destination alone, so the list can be
+  // made here; which one to take depends on where they are, so that cannot.
+  const buses = mode === "bus" && dest ? await busesTo(dest).then(forPhone).catch(() => undefined) : undefined;
   // A place whose last leg is a bus, a climb or a ferry is reached through its
   // gateway station, and the phone is told how the rest goes.
   const access = accessFor(to);
@@ -205,9 +227,12 @@ export async function routeTaskFor(to: string): Promise<DeviceTask> {
   return {
     kind: "route",
     to,
+    named: true,
     ...(dest ? { dest: { lat: dest.lat, lng: dest.lng } } : {}),
     ...(/[가-힣]/.test(station) ? { destStation: station } : {}),
     ...(exit ? { exit } : {}),
+    ...(mode ? { mode } : {}),
+    ...(buses?.lines.length ? { buses } : {}),
     ...(access ? { access: `${access.climb ? "🧗" : "🚏"} ${access.note}`, ...(access.climb ? { climb: true } : {}) } : {}),
   };
 }

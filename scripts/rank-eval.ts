@@ -44,8 +44,8 @@ function summary(ranks: number[]): { top1: number; mrr: number; found: number } 
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 
 async function main(): Promise<void> {
-  if (!process.env.GEMINI_API_KEY) {
-    console.error("GEMINI_API_KEY is required — without it there is nothing to compare.");
+  if (!process.env.BIZROUTER_API_KEY) {
+    console.error("BIZROUTER_API_KEY is required — without it there is nothing to compare.");
     process.exit(2);
   }
   buildCorpus();

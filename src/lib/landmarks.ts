@@ -14,6 +14,7 @@
  * Korea time (KST). Days of week follow JS convention (0 = Sunday … 6 = Saturday).
  */
 
+import { englishNameOf } from "./localNames.js";
 import { resolveName, rankCandidates } from "./fuzzy.js";
 
 /** An open window within a single day, in minutes-of-day (09:00 = 540). */
@@ -826,10 +827,16 @@ const landmarkKeys = (l: Landmark): string[] => [l.name, ...l.aliases];
  * caller then falls back to TourAPI). Exact alias hit first, then a CONFIDENT
  * fuzzy match only — a loose match would wrongly hijack an ordinary place query.
  */
+/** By a name it goes by, in any of our languages — no near misses. */
+export function landmarkNamed(input: string): Landmark | undefined {
+  const raw = (input ?? "").trim();
+  return INDEX.get(raw.toLowerCase()) ?? INDEX.get((englishNameOf(raw) ?? "").toLowerCase());
+}
+
 export function resolveLandmark(input: string): Landmark | undefined {
   const raw = (input ?? "").trim();
   if (!raw) return undefined;
-  const direct = INDEX.get(raw.toLowerCase());
+  const direct = landmarkNamed(raw);
   if (direct) return direct;
   const r = resolveName(raw, LANDMARKS, landmarkKeys, { exact: 0.84, suggest: 0.84, maxSuggest: 1 });
   return r.kind === "exact" ? r.item : undefined;

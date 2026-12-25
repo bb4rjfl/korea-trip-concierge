@@ -199,7 +199,7 @@ function renderJourney(
 const LAST_TRAIN_RE = /last\s*train|final\s*train|막차|끝차|終電|最終電車|末班车|末班車/i;
 
 /** Honest last-train answer: the rule of thumb, plus where the exact time lives. */
-function lastTrainAnswer(where: string): string {
+export function lastTrainAnswer(where: string): string {
   const at = where ? ` from ${where}` : "";
   return [
     `🌙 **Last train${at}**`,

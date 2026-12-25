@@ -14,7 +14,7 @@
  * Why this one
  * ------------
  * A hosted cross-encoder would mean a new vendor, a new key and a new bill for
- * one function. We already call Gemini for routing, translation and
+ * one function. We already call a language model for routing, translation and
  * composition, and asking it to order ten short candidates is a small, cheap,
  * well-shaped task. The box has no GPU, so running a cross-encoder locally is
  * not on the table.
@@ -32,9 +32,8 @@
  * already have, not a fact we need.
  */
 
-import { fetchWithTimeout } from "../http.js";
 import { TtlCache } from "../cache.js";
-import { geminiGenerate } from "./gemini.js";
+import { generate, llmAvailable } from "./llmClient.js";
 
 /** The shortlist is small and the task is easy; a long wait is never worth it. */
 const TIMEOUT_MS = 1500;
@@ -47,7 +46,7 @@ const TIMEOUT_MS = 1500;
  * lite model rather than the one that writes answers. Overridable, because the
  * right size for this is a measurement and not a belief.
  */
-const RERANK_MODEL = (process.env.RERANK_MODEL ?? "gemini-2.5-flash-lite").trim();
+const RERANK_MODEL = (process.env.RERANK_MODEL ?? "google/gemini-3.5-flash-lite").trim();
 
 /** Beyond this many candidates the prompt gets long and the gain flattens. */
 const MAX_CANDIDATES = 10;
@@ -76,7 +75,7 @@ export interface RerankCandidate {
 function enabled(): boolean {
   // An explicit off switch, so a latency incident can disable reranking without
   // a deploy.
-  return Boolean((process.env.GEMINI_API_KEY ?? "").trim()) && process.env.RERANK !== "off";
+  return llmAvailable() && process.env.RERANK !== "off";
 }
 
 const INSTRUCTIONS = [
@@ -100,10 +99,6 @@ const INSTRUCTIONS = [
   "List ALL of the indices you were given, each exactly once, best first. Do not add commentary.",
 ].join("\n");
 
-interface GeminiResponse {
-  candidates?: { content?: { parts?: { text?: string }[] } }[];
-}
-
 /**
  * Order the shortlist. Returns indices into `candidates`, best first, or
  * undefined when anything is off — in which case the caller keeps its own order,
@@ -122,25 +117,20 @@ export async function rerank(query: string, candidates: RerankCandidate[]): Prom
       return `${i}. ${what}${c.title} — ${c.snippet.replace(/\s+/g, " ").slice(0, 200)}`;
     })
     .join("\n");
-  const body = {
-    systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
-    contents: [{ role: "user", parts: [{ text: `QUESTION:\n${query}\n\nCANDIDATES:\n${numbered}` }] }],
-    generationConfig: {
-      temperature: 0,
-      maxOutputTokens: 200,
-      responseMimeType: "application/json",
-      // 2.5-flash thinks by default and thinking tokens come out of the budget;
-      // this runs on the request path.
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-  };
 
   try {
-    // Through the shared client: the lite model first, and another Flash model
-    // when its daily allowance is spent, rather than no reranking at all.
-    const json = (await geminiGenerate(body, { timeoutMs: TIMEOUT_MS, prefer: RERANK_MODEL })) as GeminiResponse | null;
-    if (!json) return give_up("no model answered");
-    const reply = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const answer = await generate(
+      {
+        system: INSTRUCTIONS,
+        messages: [{ role: "user", content: `QUESTION:\n${query}\n\nCANDIDATES:\n${numbered}` }],
+        json: true,
+        temperature: 0,
+        maxTokens: 200,
+      },
+      { timeoutMs: TIMEOUT_MS, purpose: "rerank", prefer: RERANK_MODEL },
+    );
+    if (!answer) return give_up("no model answered");
+    const reply = answer.text;
     const parsed = JSON.parse(reply) as { order?: unknown };
     const order = Array.isArray(parsed.order) ? parsed.order : undefined;
     if (!order) return give_up(`no order in ${reply.slice(0, 80)}`);

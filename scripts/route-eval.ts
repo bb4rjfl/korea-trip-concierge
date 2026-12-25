@@ -59,14 +59,20 @@ async function main(): Promise<void> {
   const byEngine = new Map<string, number>();
   let hit = 0;
 
-  for (const c of ROUTE_CASES) {
+  // Six at a time; printed in order.
+  const answers: { tool?: string; engine?: string }[] = [];
+  const queue = ROUTE_CASES.map((_, i) => i);
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
+        const c = ROUTE_CASES[i];
+        answers[i] = await toolFor(c.q, c.lang ?? "en").catch((err: Error) => ({ tool: `ERROR: ${err.message}` }));
+      }
+    }),
+  );
+  for (const [i, c] of ROUTE_CASES.entries()) {
     const lang = c.lang ?? "en";
-    let got: { tool?: string; engine?: string };
-    try {
-      got = await toolFor(c.q, lang);
-    } catch (err) {
-      got = { tool: `ERROR: ${(err as Error).message}` };
-    }
+    const got = answers[i];
     const ok = Boolean(got.tool && c.tools.includes(got.tool));
     if (ok) hit++;
     byEngine.set(got.engine ?? "none", (byEngine.get(got.engine ?? "none") ?? 0) + 1);

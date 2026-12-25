@@ -1,3 +1,6 @@
+import { koreanNameOf } from "./localNames.js";
+import { resolveStationKo, romanizeStation } from "./romanize.js";
+
 /**
  * Naver & Kakao Map deep-links for a place or area.
  *
@@ -22,6 +25,12 @@ export function searchableName(name: string): string {
   const raw = (name ?? "").trim();
   const ko = /[(（]\s*([^)）]*[가-힣][^)）]*)[)）]\s*$/.exec(raw);
   if (ko) return ko[1].trim();
+  const known = koreanNameOf(raw);
+  if (known) return known;
+  // A station by its exact name: "Hapjeong Station" finds nothing on Kakao Map.
+  const bare = raw.replace(/\s+station$/i, "");
+  const st = /^[A-Za-z][A-Za-z' -]+$/.test(bare) ? resolveStationKo(bare) : undefined;
+  if (st && romanizeStation(st).toLowerCase() === bare.toLowerCase()) return /역$/.test(st) || bare === raw ? st : `${st}역`;
   // No bracketed Korean: drop a trailing "(...)" qualifier but keep the name.
   return raw.replace(/\s*[(（][^)）]*[)）]\s*$/, "").trim() || raw;
 }

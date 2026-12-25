@@ -39,7 +39,7 @@ describe("the hospital card", () => {
 
   it("always carries the verified connection lines and no invented phone numbers", () => {
     const c = hospitalCard("english hospital in Seoul");
-    expect(c).toMatch(/1339/);
+    expect(c).not.toMatch(/1339/);
     expect(c).toMatch(/1330/);
     expect(c).toMatch(/119/);
     // Named hospitals but no fabricated hospital phone numbers.

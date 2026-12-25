@@ -23,6 +23,7 @@ import { lineName, stationLabel } from "./lines.js";
 import { askChip, kakaoDirections, metres, naverDirections, HERE_LABEL, type DeviceCard, type Fix, type Point } from "./card.js";
 import { boardLines, readBoard, subwayClosed } from "./trains.js";
 import { networks, type Network, type Stop } from "./networks.js";
+import { BUS_STRINGS, busLines } from "./bus.js";
 
 /** Under about fifteen minutes on foot, walking beats any train you would have to go down to. */
 const WALKABLE_M = 1200;
@@ -118,6 +119,17 @@ export async function runRoute(task: RouteTask, at: Fix, lang: Lang): Promise<De
     const ask = city ? fill(t.chip.intercityFrom, { city, to: task.to }) : fill(t.chip.intercityTo, { to: task.to });
     const markdown = [...lead, fill(t.intercityHead, { to: task.to, km: distance(direct, lang) }), "", t.onDevice].join("\n");
     return { markdown, chips: [askChip("🚄", ask), ...chips.slice(0, 1)], local };
+  }
+
+  // They asked for a bus: that, from the stop nearest them — or the plain fact
+  // that none goes there, ahead of the way that does.
+  if (task.mode === "bus") {
+    const body = busLines(task, at, lang);
+    if (body) {
+      const markdown = [...lead, ...body, "", footer(at, task.to, dest, lang, "public"), BUS_STRINGS[lang].credit, t.onDevice].join("\n");
+      return { markdown, chips, local };
+    }
+    lead.push(fill(BUS_STRINGS[lang].none, { to: task.to }), "");
   }
   if (direct <= WALKABLE_M && !task.climb) {
     const markdown = [
@@ -252,5 +264,7 @@ async function rideCard(
       locate: { task: { kind: "trains", station: board.station.k } },
     });
   }
+  // The subway is what we plan first; the bus is one tap away, not unmentioned.
+  if (net.live && task.named && task.mode !== "bus") chips.splice(1, 0, askChip("🚌", BUS_STRINGS[lang].instead));
   return { markdown, chips: chips.slice(0, 3), local };
 }

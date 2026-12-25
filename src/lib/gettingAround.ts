@@ -111,7 +111,7 @@ export const CITIES: { match: RegExp; guide: CityMobility }[] = [
   },
 ];
 
-const NATIONAL: CityMobility = {
+export const NATIONAL: CityMobility = {
   city: "Korea",
   headline: "One card covers the whole country, and the intercity network is fast and cheap.",
   modes: [

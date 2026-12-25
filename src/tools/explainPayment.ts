@@ -166,7 +166,7 @@ export const GUIDES: PaymentGuide[] = [
       "Assuming a small neighborhood clinic has English staff — head to a **university/international hospital** for English service.",
       "Domestic-only insurance / benefit apps (residents only).",
     ],
-    tip: "Pay out of pocket (card or cash) and claim on travel insurance. Emergencies: **119** (ambulance, free), **1339** (medical info / nearest ER), **1330** (24h English + live interpretation).",
+    tip: "Pay out of pocket (card or cash) and claim on travel insurance. Emergencies: **119** (ambulance and nearest open ER, free), **1330** (24h English + live interpretation).",
   },
   {
     match: /(temple|palace|admission|entrance|entry fee|ticket booth|museum|attraction|사찰|입장|관람|매표|입장료)/i,
@@ -247,7 +247,7 @@ export const GUIDES: PaymentGuide[] = [
   },
 ];
 
-const GENERIC: PaymentGuide = {
+export const GENERIC: PaymentGuide = {
   match: /.*/,
   label: "General payment in Korea",
   works: [
@@ -291,8 +291,9 @@ const P = {
   taxi: { emoji: "🚕", cmdEn: "How do I pay for a taxi without being overcharged?", descEn: "meter, fair fare, 1330" },
   refund: { emoji: "🧾", cmdEn: "How does the tourist tax refund work?", descEn: "VAT refund steps" },
   atm: { emoji: "🏧", cmdEn: "Find a Global ATM near me", descEn: "foreign-card ATMs nearby" },
+  essentials: { emoji: "🏪", cmdEn: "Essentials near me", cmdKo: "내 주변 필수시설", descEn: "convenience store, pharmacy, bank" },
   pharmacy: { emoji: "💊", cmdEn: "Find a pharmacy near me", descEn: "약국 + after-hours" },
-  emergency: { emoji: "🆘", cmdEn: "Medical emergency — what do I do?", descEn: "119, 1339, 1330" },
+  emergency: { emoji: "🆘", cmdEn: "Medical emergency — what do I do?", descEn: "119, 1330" },
   eat: { emoji: "🍽️", cmdEn: "Find foreigner-friendly places to eat", descEn: "restaurants that take foreign cards" },
   menu: { emoji: "🍜", cmdEn: "Explain a Korean menu item", descEn: "what's in this dish" },
   route: { emoji: "🚇", cmdEn: "Plan a transit route", descEn: "subway/bus directions" },
@@ -323,7 +324,7 @@ function paymentChips(label: string, matched: boolean): Choice[] {
  * now": the card explained what works in Korea and never told the person at the
  * counter what to actually do.
  */
-const DECLINED_NOW = [
+export const DECLINED_NOW = [
   "🚨 **Right now, at the counter — in this order:**",
   "",
   "1. **Ask them to run it as credit, not debit** — say **\"해외카드요\"** (hae-oe-card-yo, 'it's a foreign card'). Many terminals default to a domestic debit network that your card is not on.",
@@ -362,7 +363,12 @@ export const explainPayment: ToolDef = {
     // Someone standing at a till with a rejected card does not want an essay on
     // Korean card acceptance; they want the next thing to try. Same knowledge,
     // different shape — and the shape is what they asked for.
-    const lead = understand(situation).urgent ? `${DECLINED_NOW}\n\n---\n\n` : "";
-    return ok(lead + render(g, Boolean(matched), cardType), paymentChips(g.label, Boolean(matched)));
+    // The way out of a refused card is cash, so that is what the buttons offer.
+    const refused = understand(situation).urgent;
+    const lead = refused ? `${DECLINED_NOW}\n\n---\n\n` : "";
+    return ok(
+      lead + render(g, Boolean(matched), cardType),
+      refused ? [P.atm, P.essentials, P.eat] : paymentChips(g.label, Boolean(matched)),
+    );
   },
 };

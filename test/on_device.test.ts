@@ -46,7 +46,7 @@ describe("the server has no way in for a position", () => {
   });
 
   it("answers the same whether or not a stale client sends a position anyway", async () => {
-    delete process.env.GEMINI_API_KEY;
+    delete process.env.BIZROUTER_API_KEY;
     const q = { messages: [{ role: "user" as const, content: "where is the nearest pharmacy" }], uiLang: "en" as const };
     const plain = await handleChat(q);
     const withFix = await handleChat({ ...q, here: { lat: 37.479, lng: 127.0405 } } as Parameters<typeof handleChat>[0]);
@@ -58,7 +58,7 @@ describe("the server has no way in for a position", () => {
 
 describe("a question about 'here' becomes work for the phone", () => {
   beforeAll(() => {
-    delete process.env.GEMINI_API_KEY;
+    delete process.env.BIZROUTER_API_KEY;
   });
 
   const ask = async (content: string, uiLang: "en" | "ko" | "ja" | "zh" = "en") =>
@@ -131,7 +131,7 @@ describe("a question about 'here' becomes work for the phone", () => {
 
 describe("a route from where the traveller is standing", () => {
   beforeAll(() => {
-    delete process.env.GEMINI_API_KEY;
+    delete process.env.BIZROUTER_API_KEY;
   });
 
   it("gives the phone the destination — where it is, its station, and which exit", async () => {
@@ -172,7 +172,7 @@ describe("the task builder", () => {
 
 describe("the last leg the server knows about", () => {
   it("sends a hilltop's gateway station and how to get up it, and forbids calling it a walk", async () => {
-    delete process.env.GEMINI_API_KEY;
+    delete process.env.BIZROUTER_API_KEY;
     const res = await handleChat({ messages: [{ role: "user", content: "how do I get to N Seoul Tower from here" }], uiLang: "en" });
     expect(res.device).toMatchObject({ kind: "route", destStation: "명동", climb: true });
     expect(res.device?.kind === "route" && res.device.access).toMatch(/01A/);

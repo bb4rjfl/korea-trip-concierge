@@ -58,6 +58,14 @@ export function portalError(json: unknown): string | undefined {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+let lastFailure = 0;
+/**
+ * Did the portal give up on us in the last few seconds? Callers go on without
+ * the part that failed, and must not then report that nothing exists: four trips
+ * with a direct bus were told "no direct route" while the portal was down.
+ */
+export const portalJustFailed = (withinMs = 12_000): boolean => Date.now() - lastFailure < withinMs;
+
 /** JSON from the portal, or a thrown ExternalApiError — never a silent empty reply. */
 export async function portalJson(url: string, timeoutMs = 6000): Promise<unknown> {
   let last: unknown;
@@ -82,5 +90,6 @@ export async function portalJson(url: string, timeoutMs = 6000): Promise<unknown
       release();
     }
   }
+  lastFailure = Date.now();
   throw last instanceof Error ? last : new ExternalApiError("portal request failed");
 }

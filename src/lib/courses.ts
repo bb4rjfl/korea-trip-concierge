@@ -43,6 +43,12 @@ export interface Spot {
    * stop of a foodie's second day because ties break alphabetically.
    */
   onlyIf?: string;
+  /** Under a roof, where the name alone does not say so. */
+  indoor?: boolean;
+  /** Offered only on a day that has to stay out of the rain. */
+  rainyDay?: boolean;
+  /** Months it is worth going, 1–12. A river picnic was the evening plan at -9°C. */
+  months?: number[];
 }
 
 /**
@@ -67,6 +73,22 @@ function coordOf(s: Spot): { lat: number; lng: number } | undefined {
   return s.lat != null && s.lng != null ? { lat: s.lat, lng: s.lng } : undefined;
 }
 
+/** On the map by its own point, or by its name when that is one we hold. */
+export function whereIs(s: Spot): { lat: number; lng: number } | undefined {
+  const own = coordOf(s);
+  if (own) return own;
+  // Looking a name up compares it with every place we hold; asked for hundreds of
+  // candidates in every part of the city, it stopped the whole server for seconds.
+  const key = `${s.name}|${s.area}`;
+  if (!PLACED.has(key)) {
+    const known = resolvePlaceCoord(s.name) ?? (/^(?:Seoul|Busan|Jeju|Gyeongju|anywhere)$/i.test(s.area) ? undefined : resolvePlaceCoord(s.area));
+    if (PLACED.size > 5000) PLACED.clear();
+    PLACED.set(key, known && { lat: known.lat, lng: known.lng });
+  }
+  return PLACED.get(key);
+}
+const PLACED = new Map<string, { lat: number; lng: number } | undefined>();
+
 // ── Curated Seoul spots (Phase 1) ───────────────────────────────────────────
 export const SEOUL_SPOTS: Spot[] = [
   // Old-north (palaces, hanok, downtown heritage)
@@ -75,42 +97,54 @@ export const SEOUL_SPOTS: Spot[] = [
   { id: "bukchon", name: "Bukchon Hanok Village", area: "Bukchon", zone: "old-north", themes: ["history", "photo", "hanbok"], blocks: ["morning", "afternoon"], note: "Postcard hanok alleys between the palaces — go by day, keep quiet." },
   { id: "insadong", name: "Insadong", area: "Insadong", zone: "old-north", themes: ["history", "shopping", "cafe"], blocks: ["afternoon"], note: "Crafts, teahouses, and the Ssamzigil spiral mall." },
   { id: "ikseon", name: "Ikseon-dong hanok cafés", area: "Ikseon", zone: "old-north", themes: ["cafe", "photo", "food"], blocks: ["afternoon", "evening"], note: "1920s hanok alleys turned pretty cafés and bistros." },
-  { id: "tongin", name: "Tongin Market (coin lunchbox)", area: "Seochon", zone: "old-north", themes: ["food", "market", "experience"], blocks: ["afternoon"], note: "Pay with brass coins for a make-your-own yeopjeon dosirak." },
-  { id: "gwangjang", name: "Gwangjang Market street food", area: "Jongno", zone: "old-north", themes: ["food", "market"], blocks: ["afternoon", "evening"], note: "Bindaetteok, mayak gimbap, live-octopus stalls." },
+  { id: "tongin", indoor: true, name: "Tongin Market (coin lunchbox)", area: "Seochon", zone: "old-north", themes: ["food", "market", "experience"], blocks: ["afternoon"], note: "Pay with brass coins for a make-your-own yeopjeon dosirak." },
+  { id: "gwangjang", indoor: true, name: "Gwangjang Market street food", area: "Jongno", zone: "old-north", themes: ["food", "market"], blocks: ["afternoon", "evening"], note: "Bindaetteok, mayak gimbap, live-octopus stalls." },
   { id: "jogyesa", name: "Jogyesa Temple", area: "Insadong", zone: "old-north", themes: ["history", "experience"], blocks: ["morning", "afternoon"], note: "Downtown Zen temple; spectacular lantern canopies." },
   { id: "cheongwadae", name: "Cheong Wa Dae (Blue House)", area: "Gwanghwamun", zone: "old-north", themes: ["history"], blocks: ["morning", "afternoon"], note: "The former presidential compound — reserve a free slot online." },
   // Central (Myeongdong / Namsan)
   { id: "nseoultower", name: "N Seoul Tower (Namsan)", area: "Namsan", zone: "central", themes: ["view", "nature"], blocks: ["evening"], note: "Cable car up; sunset and night skyline." },
   { id: "myeongdong", name: "Myeongdong shopping + street food", area: "Myeongdong", zone: "central", themes: ["shopping", "beauty", "food"], blocks: ["afternoon", "evening"], note: "Cosmetics flagships, tax-free, evening food carts." },
-  { id: "oliveyoung", name: "Olive Young flagship (K-beauty haul)", area: "Myeongdong", zone: "central", themes: ["beauty", "shopping"], blocks: ["afternoon", "evening"], note: "K-beauty everything; tax-free with your passport." },
+  { id: "oliveyoung", indoor: true, name: "Olive Young flagship (K-beauty haul)", area: "Myeongdong", zone: "central", themes: ["beauty", "shopping"], blocks: ["afternoon", "evening"], note: "K-beauty everything; tax-free with your passport." },
   { id: "namsangol", name: "Namsangol Hanok Village", area: "Myeongdong", zone: "central", themes: ["history", "hanbok", "family"], blocks: ["afternoon"], note: "Free traditional houses + crafts near Myeongdong." },
-  { id: "kpopgoods", name: "K-pop goods shops", area: "Myeongdong", zone: "central", themes: ["kpop", "shopping"], blocks: ["afternoon", "evening"], note: "Albums, photocards, and official merch." },
+  { id: "kpopgoods", indoor: true, name: "K-pop goods shops", area: "Myeongdong", zone: "central", themes: ["kpop", "shopping"], blocks: ["afternoon", "evening"], note: "Albums, photocards, and official merch." },
   // West (Hongdae / Yeonnam)
-  { id: "insaengnecut", name: "인생네컷 / profile photo studio", area: "Hongdae", zone: "west", themes: ["photo", "beauty"], blocks: ["afternoon", "evening"], note: "Self-photo booth or a pro profile-photo studio." },
-  { id: "nailart", name: "Nail art studio", area: "Hongdae", zone: "west", themes: ["beauty"], blocks: ["afternoon"], note: "World-class Korean nail art — walk-in or same-day." },
+  { id: "insaengnecut", indoor: true, name: "인생네컷 / profile photo studio", area: "Hongdae", zone: "west", themes: ["photo", "beauty"], blocks: ["afternoon", "evening"], note: "Self-photo booth or a pro profile-photo studio." },
+  { id: "nailart", indoor: true, name: "Nail art studio", area: "Hongdae", zone: "west", themes: ["beauty"], blocks: ["afternoon"], note: "World-class Korean nail art — walk-in or same-day." },
   { id: "hongdaeshop", name: "Hongdae shopping & busking street", area: "Hongdae", zone: "west", themes: ["shopping", "kpop", "nightlife"], blocks: ["afternoon", "evening"], note: "Indie fashion, buskers, K-pop goods, cheap eats." },
   { id: "yeonnam", name: "Yeonnam-dong café street", area: "Yeonnam", zone: "west", themes: ["cafe", "food"], blocks: ["afternoon"], note: "Yeontral Park cafés and brunch — calmer than Hongdae." },
-  { id: "bbq", name: "Korean BBQ + somaek", area: "Hongdae", zone: "west", themes: ["food", "nightlife"], blocks: ["evening"], note: "Grill samgyeopsal/galbi at the table with soju-beer." },
+  { id: "bbq", indoor: true, name: "Korean BBQ + somaek", area: "Hongdae", zone: "west", themes: ["food", "nightlife"], blocks: ["evening"], note: "Grill samgyeopsal/galbi at the table with soju-beer." },
   // South (Gangnam / Sinsa / Jamsil)
-  { id: "hairsalon", name: "Hair & makeup salon", area: "Gangnam", zone: "south", themes: ["beauty"], blocks: ["morning", "afternoon"], note: "English-friendly salons with tourist styling packages." },
+  { id: "hairsalon", indoor: true, name: "Hair & makeup salon", area: "Gangnam", zone: "south", themes: ["beauty"], blocks: ["morning", "afternoon"], note: "English-friendly salons with tourist styling packages." },
   { id: "dermainfo", name: "K-beauty derma/aesthetic (info only)", area: "Gangnam", zone: "south", themes: ["beauty", "experience"], blocks: ["any"], note: "Popular facials/lifting; English consultations at big clinics — info only, no booking (medical law).", onlyIf: "beauty" },
   { id: "garosugil", name: "Garosu-gil (Sinsa) boutiques & cafés", area: "Sinsa", zone: "south", themes: ["shopping", "cafe"], blocks: ["afternoon"], note: "Tree-lined designer street + dessert cafés." },
   { id: "bongeunsa", name: "Bongeunsa Temple", area: "Gangnam", zone: "south", themes: ["history", "experience"], blocks: ["morning", "afternoon"], note: "1,200-year-old temple facing COEX; English Temple Life Thu." },
-  { id: "coexaqua", name: "COEX Aquarium + Starfield Library", area: "Gangnam", zone: "south", themes: ["family", "shopping"], blocks: ["afternoon"], note: "Aquarium + the huge open library — easy indoor combo." },
-  { id: "smtown", name: "SMTOWN COEX (K-pop)", area: "Gangnam", zone: "south", themes: ["kpop", "family"], blocks: ["afternoon"], note: "SM artium, goods, and themed café." },
-  { id: "lotteworld", name: "Lotte World theme park", area: "Jamsil", zone: "south", themes: ["family"], blocks: ["morning", "afternoon"], note: "Indoor + outdoor park; great on a rainy/cold day." },
-  { id: "seoulsky", name: "Lotte World Tower – Seoul Sky", area: "Jamsil", zone: "south", themes: ["view"], blocks: ["evening"], note: "The city's highest night view." },
+  { id: "coexaqua", indoor: true, name: "COEX Aquarium + Starfield Library", area: "Gangnam", zone: "south", themes: ["family", "shopping"], blocks: ["afternoon"], note: "Aquarium + the huge open library — easy indoor combo." },
+  { id: "smtown", name: "KWANGYA@Seoul (SM K-pop store)", area: "Seongsu", zone: "east", themes: ["kpop", "shopping"], blocks: ["afternoon"], indoor: true, lat: 37.544, lng: 127.0445, note: "SM Entertainment's flagship store by Seoul Forest — albums, photocards and merch." },
+  { id: "lotteworld", indoor: true, name: "Lotte World theme park", area: "Jamsil", zone: "south", themes: ["family"], blocks: ["morning", "afternoon"], note: "Indoor + outdoor park; great on a rainy/cold day." },
+  { id: "seoulsky", indoor: true, name: "Lotte World Tower – Seoul Sky", area: "Jamsil", zone: "south", themes: ["view"], blocks: ["evening"], note: "The city's highest night view." },
   // East (Seongsu)
   { id: "seongsu", name: "Seongsu café & concept-store street", area: "Seongsu", zone: "east", themes: ["cafe", "photo", "shopping"], blocks: ["afternoon"], note: "Warehouse cafés, pop-ups, designer concept stores." },
   { id: "seoulforest", name: "Seoul Forest", area: "Seongsu", zone: "east", themes: ["nature", "family"], blocks: ["afternoon"], note: "Leafy park with a deer enclosure and riverside trails." },
   // River / Yongsan / North
-  { id: "hangang", name: "Han River park (picnic + chimaek)", area: "Yeouido", zone: "river", themes: ["nature", "family", "food"], blocks: ["afternoon", "evening"], note: "Rent a mat, order fried chicken to the park, watch the fountain." },
-  { id: "nationalmuseum", name: "National Museum of Korea", area: "Ichon", zone: "yongsan", themes: ["history", "family"], blocks: ["afternoon"], note: "Free, world-class; the gold crowns and Pensive Bodhisattva." },
-  { id: "hybe", name: "HYBE / agency streets (Yongsan)", area: "Yongsan", zone: "yongsan", themes: ["kpop"], blocks: ["afternoon"], note: "HYBE HQ + Insight museum; cafés and goods nearby." },
-  { id: "dongdaemun", name: "Dongdaemun (DDP + night malls)", area: "Dongdaemun", zone: "central", themes: ["shopping", "view"], blocks: ["evening"], note: "Spaceship DDP + all-night fashion malls." },
+  { id: "hangang", months: [4, 5, 6, 7, 8, 9, 10], name: "Han River park (picnic + chimaek)", area: "Yeouido", zone: "river", themes: ["nature", "family", "food"], blocks: ["afternoon", "evening"], note: "Rent a mat, order fried chicken to the park, watch the fountain." },
+  { id: "nationalmuseum", indoor: true, name: "National Museum of Korea", area: "Ichon", zone: "yongsan", themes: ["history", "family"], blocks: ["afternoon"], note: "Free, world-class; the gold crowns and Pensive Bodhisattva." },
+  { id: "hybe", name: "HYBE / agency streets (Yongsan)", area: "Yongsan", zone: "yongsan", themes: ["kpop"], blocks: ["afternoon"], note: "HYBE's headquarters to see from outside, with K-pop goods and cafés nearby." },
+  { id: "dongdaemun", indoor: true, name: "Dongdaemun (DDP + night malls)", area: "Dongdaemun", zone: "central", themes: ["shopping", "view"], blocks: ["evening"], note: "Spaceship DDP + all-night fashion malls." },
+  // Under a roof: only for a day that has to stay out of the rain.
+  { id: "folkmuseum", name: "National Folk Museum of Korea", area: "Gwanghwamun", zone: "old-north", themes: ["history", "family"], blocks: ["morning", "afternoon"], indoor: true, rainyDay: true, lat: 37.5817, lng: 126.979, note: "Free, inside the Gyeongbokgung grounds — how Koreans lived, with a children's wing." },
+  { id: "craftmuseum", name: "Seoul Museum of Craft Art", area: "Anguk", zone: "old-north", themes: ["history", "experience"], blocks: ["morning", "afternoon"], indoor: true, rainyDay: true, lat: 37.5768, lng: 126.9833, note: "Free and warm: ceramics, embroidery and lacquer beside Anguk Station. Closed Mondays." },
+  { id: "mmca", name: "MMCA Seoul", area: "Samcheong", zone: "old-north", themes: ["experience", "photo"], blocks: ["morning", "afternoon"], indoor: true, rainyDay: true, lat: 37.5786, lng: 126.98, note: "The national modern art museum, next to Gyeongbokgung." },
+  { id: "moneymuseum", name: "Bank of Korea Museum", area: "Myeongdong", zone: "central", themes: ["history", "family"], blocks: ["morning", "afternoon"], indoor: true, rainyDay: true, lat: 37.562, lng: 126.9807, note: "Free, in a 1912 stone bank across from Shinsegae. Closed Mondays." },
+  { id: "sema", name: "Seoul Museum of Art", area: "City Hall", zone: "central", themes: ["experience", "photo"], blocks: ["morning", "afternoon"], indoor: true, rainyDay: true, lat: 37.5641, lng: 126.9738, note: "Contemporary art in the old Supreme Court building, mostly free. Closed Mondays." },
+  { id: "lottefood", name: "Lotte Department Store food hall", area: "Myeongdong", zone: "central", themes: ["food", "shopping"], blocks: ["afternoon"], indoor: true, rainyDay: true, lat: 37.5649, lng: 126.9817, note: "The basement food hall: noodles, dumplings and banchan to eat there, straight from the subway." },
+  { id: "shinsegae", name: "Shinsegae Main Store", area: "Myeongdong", zone: "central", themes: ["shopping", "food", "view"], blocks: ["afternoon", "evening"], indoor: true, rainyDay: true, lat: 37.5609, lng: 126.981, note: "Korea's oldest department store — food hall below, restaurants above." },
+  { id: "warmemorial", name: "War Memorial of Korea", area: "Yongsan", zone: "yongsan", themes: ["history", "family"], blocks: ["morning", "afternoon"], indoor: true, rainyDay: true, lat: 37.5365, lng: 126.9771, note: "Free and huge; the main halls are indoors. Closed Mondays." },
+  { id: "iparkmall", name: "Yongsan I'Park Mall", area: "Yongsan", zone: "yongsan", themes: ["shopping", "food", "family"], blocks: ["afternoon", "evening"], indoor: true, rainyDay: true, lat: 37.5298, lng: 126.9648, note: "Restaurants, a cinema and hobby shops on top of Yongsan Station." },
+  { id: "thehyundai", name: "The Hyundai Seoul", area: "Yeouido", zone: "river", themes: ["shopping", "food", "family", "cafe"], blocks: ["afternoon", "evening"], indoor: true, rainyDay: true, lat: 37.5259, lng: 126.9284, note: "A mall built around an indoor garden, with a famous food hall, linked to the subway." },
+  { id: "lottemall", name: "Lotte World Mall", area: "Jamsil", zone: "south", themes: ["shopping", "food", "family"], blocks: ["afternoon", "evening"], indoor: true, rainyDay: true, lat: 37.5137, lng: 127.1041, note: "Aquarium, restaurants and shops under the tower, linked to Jamsil Station." },
   // Anywhere (experiences)
-  { id: "jjimjilbang", name: "Jjimjilbang (Korean spa)", area: "anywhere", zone: "any", themes: ["experience", "nightlife"], blocks: ["evening"], note: "Sauna + sleeping rooms; bring cash, settle the wristband on the way out." },
-  { id: "chimaek", name: "Chimaek (fried chicken + beer)", area: "anywhere", zone: "any", themes: ["food", "nightlife"], blocks: ["evening"], note: "The national pairing — order to your hotel or a pub." },
+  { id: "jjimjilbang", indoor: true, name: "Jjimjilbang (Korean spa)", area: "anywhere", zone: "any", themes: ["experience", "nightlife"], blocks: ["evening"], note: "Sauna + sleeping rooms; bring cash, settle the wristband on the way out." },
+  { id: "chimaek", indoor: true, name: "Chimaek (fried chicken + beer)", area: "anywhere", zone: "any", themes: ["food", "nightlife"], blocks: ["evening"], note: "The national pairing — order to your hotel or a pub." },
   { id: "ihwa", name: "Ihwa Mural Village + Naksan Wall", area: "Ihwa-dong", zone: "central", themes: ["photo", "view", "history"], blocks: ["afternoon", "evening"], note: "Hillside murals and the old city wall with a sweeping sunset city view — a short climb above Dongdaemun." },
   { id: "cheonggyecheon", name: "Cheonggyecheon Stream walk", area: "Jongno", zone: "old-north", themes: ["nature", "view", "experience"], blocks: ["afternoon", "evening"], note: "A restored downtown stream — a cool, lantern-lit evening stroll through the city centre." },
   { id: "euljirobars", name: "Euljiro 'Hipjiro' bars", area: "Euljiro", zone: "central", themes: ["nightlife", "cafe", "food"], blocks: ["evening"], note: "Speakeasy bars and retro 'newtro' cafés hidden up worn stairwells in the old printing district." },
@@ -238,7 +272,7 @@ export function wantedThemes(personas: PersonaDef[], explicit: string[]): string
 function score(spot: Spot, themes: string[]): number {
   // The curated spots carry a hand-written reason to go; a live entry carries a
   // category. On equal theme fit the written one is the better recommendation.
-  let s = /^(?:vs_|ta_)/.test(spot.id) ? 0 : 2;
+  let s = /^(?:vs_|ta_)/.test(spot.id) ? 0 : 5;
   // A live listing that arrived without an address cannot be clustered, so it
   // matches every part of the city and a day built around them zig-zags across
   // Seoul. Let them fill gaps, not lead the day.
@@ -276,6 +310,7 @@ const BLOCK_LABEL: Record<string, string> = { morning: "🌅 Morning", afternoon
  * only genuinely sheltered venues qualify.
  */
 export function isIndoorSpot(spot: Spot): boolean {
+  if (spot.indoor !== undefined) return spot.indoor;
   const hay = `${spot.name} ${spot.note ?? ""}`;
   if (/palace|village|park|stream|trail|market|street|walk|garden|fortress|tower|bridge|river|island|beach|hanok|해변|공원|시장|거리|산책/i.test(hay)) {
     return /mall|museum|aquarium|department|indoor|underground|library|실내|박물관|미술관/i.test(hay);
@@ -322,13 +357,17 @@ const PORK_LED = /\bpork\b|samgyeopsal|jokbal|bossam|돼지|삼겹|족발|보쌈
  * a person who cannot manage a hill does not want the hill ranked lower, they
  * want it gone.
  */
+/** Rides, idol merch and clubs, for someone who said they are with their parents. */
+const FOR_THE_YOUNG = /theme park|amusement|seoul land|children|kids|k-?pop|HYBE|photo studio|nail art|busking|nightclub|\bclubs?\b|speakeasy/i;
+
 export function allowedBy(spot: Spot, profile?: TravelProfile): boolean {
   if (!profile) return true;
   const hay = `${spot.name} ${spot.note ?? ""}`;
   // A five-year-old is a mobility constraint nobody thinks to state. Parents who
   // do want the hike can say so, and saying so puts nature on the like list.
-  const noClimbing = profile.mobility === "easy" || (profile.withKids && !profile.likes.includes("nature"));
+  const noClimbing = profile.mobility === "easy" || profile.withParents || (profile.withKids && !profile.likes.includes("nature"));
   if (noClimbing && STRENUOUS.test(hay)) return false;
+  if (profile.withParents && FOR_THE_YOUNG.test(hay)) return false;
   if (profile.budget === "low" && PRICEY.test(hay)) return false;
   if (profile.dislikes.some((d) => spot.themes.includes(d))) return false;
   // Saying "we are vegetarian" and then being handed Korean BBQ is the kind of
@@ -470,8 +509,17 @@ function buildDay(
     // band alone did not guarantee it, because the opening stop could be drawn
     // from the city-wide fallback and drag the day across two districts.
     const anchorZone = tightDay ? stops.map((st) => st.spot.zone).find((z) => z !== "any") : undefined;
+    // Promised as walkable, so measured: every stop near every other. A place we
+    // cannot put on the map cannot be promised to be near.
+    const reach = profile?.mobility === "easy" ? 1.6 : 3;
+    const near = (s: Spot): boolean => {
+      if (!tightDay || s.area === "anywhere") return true;
+      const here = whereIs(s);
+      return Boolean(here) && stops.every((st) => st.spot.area === "anywhere" || haversineKm(here!, whereIs(st.spot)!) <= reach);
+    };
     const suits = (s: Spot): boolean =>
       !used.has(s.id) &&
+      near(s) &&
       (!anchorZone || s.zone === anchorZone || s.zone === "any") &&
       fits(s, slot.block) &&
       allowedBy(s, profile) &&
@@ -722,7 +770,9 @@ export function composeCourse(
   // Curated and live overlap — "Tongin Market" arrives from both, and a day that
   // sends you to the same market twice is worse than one that never mentions it.
   // Curated wins, because it is the entry with the reason to go written on it.
-  const catalogue = extra.length ? dedupeByName([...ALL_SPOTS, ...extra]) : ALL_SPOTS;
+  const month = new Date(Date.now() + 9 * 3600_000).getUTCMonth() + 1;
+  const inSeason = (s: Spot): boolean => !s.months || s.months.includes(month);
+  const catalogue = (extra.length ? dedupeByName([...ALL_SPOTS, ...extra]) : ALL_SPOTS).filter((s) => inSeason(s) && (indoor || !s.rainyDay));
   const zones = rankZones(themes, city, catalogue);
   const used = new Set<string>();
   const inZones = (zs: string[]) => {
@@ -731,10 +781,15 @@ export function composeCourse(
     // in which case lead with them and let the rest follow.
     if (!indoor) return pool;
     const sheltered = pool.filter(isIndoorSpot);
-    return sheltered.length >= 3 ? sheltered : [...sheltered, ...pool.filter((s) => !isIndoorSpot(s))];
+    if (sheltered.length >= 3) return sheltered;
+    // A garden is no use in the rain however near it is: look across town first.
+    const across = catalogue.filter((s) => cityOf(s) === city && isIndoorSpot(s));
+    return across.length >= 3 ? across : [...sheltered, ...pool.filter((s) => !isIndoorSpot(s))];
   };
   // Every whole city in the pool, for when a narrow filter starves a day.
-  const cityPool = catalogue.filter((s) => cityOf(s) === city);
+  const wholeCity = catalogue.filter((s) => cityOf(s) === city);
+  const dryCity = wholeCity.filter(isIndoorSpot);
+  const cityPool = indoor && dryCity.length >= 3 ? dryCity : wholeCity;
   // A day's 1-2 adjacent zones. The variant rotates which part of the city
   // anchors the day, so "another" moves you across town rather than shuffling
   // the same three streets.
@@ -758,6 +813,9 @@ export function composeCourse(
    * they have already been shown, so every earlier variant is composed first and
    * its picks are struck off before this one is built.
    */
+  // Told by name what they have seen, the best of what is left is the next day;
+  // stepping further down the list as well only skipped the good ones.
+  const named = alreadyShown.length > 0;
   const compose = (v: number, seen: Set<string>): DayPlan[] => {
     const bandAt = (i: number) => {
       if (!zones.length) return zones;
@@ -772,7 +830,19 @@ export function composeCourse(
     const out: DayPlan[] = [];
     const placed: Spot[] = [];
     const day = (title: string, bandIndex: number, tpl = dayTemplate) => {
-      const built = buildDay(title, inZones(bandAt(bandIndex)), themes, tpl, seen, v, cityPool, profile, placed);
+      const build = (i: number, used: Set<string>) => buildDay(title, inZones(bandAt(i)), themes, tpl, used, named ? 0 : v, cityPool, profile, placed);
+      // A day that has to be walkable depends on where it starts. Try each part of
+      // the city and keep the first that fills, rather than two stops and a gap.
+      let at = bandIndex;
+      if (profile?.mobility === "easy" || profile?.pace === "relaxed") {
+        let best = 0;
+        for (let i = 0; i < Math.max(1, zones.length); i++) {
+          const n = build(bandIndex + i, new Set(seen)).stops.filter((st) => st.spot.area !== "anywhere").length;
+          if (n > best) [best, at] = [n, bandIndex + i];
+          if (n >= tpl.length) break;
+        }
+      }
+      const built = build(at, seen);
       placed.push(...built.stops.map((st) => st.spot));
       out.push(built);
     };
@@ -798,7 +868,11 @@ export function composeCourse(
     city === "Seoul" &&
     personas.length === 1 &&
     (!profile || isEmptyProfile(profile))
-      ? SIGNATURES[`${personas[0].key}:1-day`]
+      ? SIGNATURES[`${personas[0].key}:1-day`]?.map((x) => {
+          const spot = SPOT_BY_ID.get(x.id);
+          // The river evening out of season becomes the view from indoors.
+          return spot && !inSeason(spot) ? { ...x, id: "seoulsky" } : x;
+        })
       : undefined;
   if (signature && variant === 0) {
     const stops = signature.map((x) => ({ block: x.block, spot: SPOT_BY_ID.get(x.id)! })).filter((st) => st.spot);
@@ -818,7 +892,7 @@ export function composeCourse(
     }
   }
   if (signature) for (const x of signature) used.add(x.id);
-  for (let k = signature ? 1 : 0; k < variant; k++) compose(k, used);
+  if (!named) for (let k = signature ? 1 : 0; k < variant; k++) compose(k, used);
   let days = compose(variant, used);
   // Every candidate struck off eventually — a two-stop "course" is worse than
   // one that circles back, so start the rotation over rather than thinning out.

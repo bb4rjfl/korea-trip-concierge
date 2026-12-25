@@ -47,7 +47,7 @@ interface Essential {
   query: string; // Korean keyword for live nearby POI search
 }
 
-const ESSENTIALS: Record<Need, Essential> = {
+export const ESSENTIALS: Record<Need, Essential> = {
   currencyExchange: {
     label: "Currency exchange",
     emoji: "💱",
@@ -93,8 +93,8 @@ const ESSENTIALS: Record<Need, Essential> = {
   emergency: {
     label: "Emergency & medical help",
     emoji: "🆘",
-    short: "119 ambulance · 1339 medical · 1330 (24h English) · 약국 till ~9pm",
-    tip: "**119** = ambulance/fire (free; has interpretation). **112** = police. **1339** = medical advice / nearest ER. **1330** = the 24h multilingual **Korea Travel Hotline** — they do **3-way medical interpretation** and route you. Pharmacies (**약국**, green sign) close ~20:00–21:00; after hours use a **24h pharmacy** or a hospital **ER** (foreign cards accepted). Bring your medicines' **generic names**.",
+    short: "119 ambulance & ER · 1330 (24h English) · 약국 till ~9pm",
+    tip: "**119** = ambulance/fire, medical advice and the nearest open ER (free, 24h; has interpretation). **112** = police. **1330** = the 24h multilingual **Korea Travel Hotline** — they do **3-way medical interpretation** and route you. Pharmacies (**약국**, green sign) close ~20:00–21:00; after hours use a **24h pharmacy** or a hospital **ER** (foreign cards accepted). Bring your medicines' **generic names**.",
     query: "응급실",
   },
   luggage: {
@@ -367,7 +367,7 @@ export const findForeignerFriendlyStore: ToolDef = {
   description:
     "Finds the foreigner essentials a visitor gets stuck on in a Korean neighborhood — currency exchange, " +
     "foreign-card ATMs, pharmacies, 24h convenience stores, tourist-information centers, foreign-card-" +
-    "friendly food, and emergency/medical help (119/1339/1330) — with curated tips on which chains and " +
+    "friendly food, and emergency/medical help (119/1330) — with curated tips on which chains and " +
     `options actually work for foreigners, plus real nearby places. Part of ${SERVICE_NAME}.`,
   inputSchema: {
     // Optional so a missing area hits the graceful "Which area?" fallback in the

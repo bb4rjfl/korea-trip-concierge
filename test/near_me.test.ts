@@ -131,7 +131,7 @@ describe("the phone's answer to 'where am I'", () => {
 
 describe("the server, asked about 'near me'", () => {
   beforeAll(() => {
-    delete process.env.GEMINI_API_KEY;
+    delete process.env.BIZROUTER_API_KEY;
   });
 
   // What each question is after — the part the server can know without being told where.

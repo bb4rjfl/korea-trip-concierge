@@ -97,6 +97,9 @@ interface RawItem {
   mapy?: string;
   contentid?: string;
   contenttypeid?: string;
+  /** The board's own classification, new and old. */
+  lclsSystm3?: string;
+  cat3?: string;
 }
 
 interface TourApiResponse {
@@ -440,6 +443,8 @@ const festivalCache = new TtlCache<Festival[]>(60 * 60_000); // dates move slowl
 export async function searchFestivals(opts: {
   /** YYYYMMDD; events still running on this date, or starting after it. */
   from: string;
+  /** YYYYMMDD; not starting after it. Sixty days on when left out. */
+  to?: string;
   language?: Lang;
   limit?: number;
 }): Promise<Festival[]> {
@@ -448,7 +453,7 @@ export async function searchFestivals(opts: {
   // Look back a month so events already under way are included, not just ones
   // that start today — most festivals a visitor can attend are mid-run.
   const lookback = shiftYmd(opts.from, -35);
-  return festivalCache.getOrLoad(`fest:${lang}:${opts.from}`, async () => {
+  return festivalCache.getOrLoad(`fest:${lang}:${opts.from}:${opts.to ?? ""}`, async () => {
     const url = buildUrl(
       "searchFestival2",
       { eventStartDate: lookback, numOfRows: "60", arrange: "A" },
@@ -467,14 +472,17 @@ export async function searchFestivals(opts: {
           endDate: String(it?.eventenddate ?? ""),
         };
       })
-      .filter((f) => f.endDate >= opts.from && f.startDate <= shiftYmd(opts.from, 60))
+      .filter((f) => f.endDate >= opts.from && f.startDate <= (opts.to ?? shiftYmd(opts.from, 60)))
       // A twelve-month "Saturday performance" programme is technically an event
       // running today, and it is not what someone means by "what's on while I'm
       // here". Short, dated festivals lead; standing programmes fill the tail.
       .sort((a, b) => {
         const span = (f: Festival): number => Math.max(0, daysBetween(f.startDate, f.endDate));
         const isFestival = (f: Festival): number => (span(f) <= 45 ? 0 : 1);
-        return isFestival(a) - isFestival(b) || a.startDate.localeCompare(b.startDate);
+        // Asked about a month: what runs through it before what ends on its third day.
+        const days = (f: Festival): number =>
+          opts.to ? daysBetween(f.startDate > opts.from ? f.startDate : opts.from, f.endDate < opts.to ? f.endDate : opts.to) : 0;
+        return isFestival(a) - isFestival(b) || days(b) - days(a) || a.startDate.localeCompare(b.startDate);
       })
       .slice(0, limit);
   });

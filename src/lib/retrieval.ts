@@ -38,7 +38,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { embedDocuments, embedQuery, embeddingsAvailable, dot } from "./sources/embeddings.js";
+import { embedDocuments, embedQuery, embeddingsAvailable, dot, EMBED_SPACE } from "./sources/embeddings.js";
 import { rerank } from "./sources/reranker.js";
 
 export type DocKind = "spot" | "landmark" | "area" | "dish" | "service" | "payment" | "card";
@@ -268,7 +268,7 @@ export function corpusEmbedded(): boolean {
 const CACHE_PATH = process.env.EMBED_CACHE ?? "eval/.embeddings.json";
 
 function fingerprint(text: string): string {
-  return createHash("sha1").update(text).digest("base64url").slice(0, 22);
+  return createHash("sha1").update(`${EMBED_SPACE}\n${text}`).digest("base64url").slice(0, 22);
 }
 
 function loadCache(): Map<string, number[]> {

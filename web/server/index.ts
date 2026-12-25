@@ -6,13 +6,14 @@ import { ENV, hasKey } from "../../src/lib/env.js";
 import { warmUpSources, warmCoursePool, warmCorpus } from "../../src/lib/warmup.js";
 import { corpusSize, corpusEmbedded } from "../../src/lib/retrieval.js";
 import { trippedHosts } from "../../src/lib/http.js";
-import { geminiSkipped } from "../../src/lib/sources/gemini.js";
+import { llmStatus } from "../../src/lib/sources/llmClient.js";
 import { sightsFile, warmSightsIndex } from "../../src/lib/sources/sightsIndex.js";
 import { trainBoard } from "../../src/lib/sources/trainBoard.js";
 import { pharmacyFile } from "../../src/lib/sources/pharmacyIndex.js";
 import { normalizeLang, getPlaceDetail } from "../../src/lib/sources/tourapi.js";
 import { warmCityList } from "../../src/lib/sources/tago.js";
-import { CATALOG } from "./catalog.js";
+import { CATALOG, CATALOG_BY_NAME } from "./catalog.js";
+import { validAct } from "./followup.js";
 import { handleChat, type ChatRequest } from "./orchestrator.js";
 import { llmEnabled } from "./llm.js";
 
@@ -71,7 +72,10 @@ app.post("/api/chat", rateLimit, async (req: Request, res: Response) => {
   }
   const messages = body.messages
     .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
+    .map((m) => {
+      const act = m.role === "assistant" ? validAct(m.act, (t) => CATALOG_BY_NAME.has(t)) : undefined;
+      return { role: m.role, content: m.content.slice(0, 2000), ...(act ? { act } : {}) };
+    });
   // Only the conversation and the language are read from the body. Where the
   // traveller is never comes here — the phone answers "near me" on its own
   // (src/lib/deviceTask.ts) — and anything else in the body is ignored, unread.
@@ -212,7 +216,7 @@ app.get("/healthz", (_req: Request, res: Response) => {
     ...(trippedHosts().length ? { degraded: trippedHosts() } : {}),
     // Language models being skipped (spent allowance, overload) — when the
     // preferred one is here, answers are coming from the next in the chain.
-    ...(Object.keys(geminiSkipped()).length ? { llmSkipped: geminiSkipped() } : {}),
+    ai: llmStatus(),
     status: "ok",
     tools: CATALOG.length,
     llm: llmEnabled(),

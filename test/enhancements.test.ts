@@ -91,14 +91,14 @@ describe("explainPayment new topics", () => {
 });
 
 describe("findForeignerFriendlyStore emergency need", () => {
-  it("surfaces 119 / 1339 / 1330 for medical/emergency", async () => {
+  it("surfaces 119 / 1330 and not 1339, which is the disease-control line for medical/emergency", async () => {
     const r = await findForeignerFriendlyStore.handler({ area: "Myeongdong", need: "emergency" });
     expect(text(r)).toContain("119");
     expect(text(r)).toContain("1330");
   });
   it("resolves the 'hospital' synonym to emergency", async () => {
     const r = await findForeignerFriendlyStore.handler({ area: "Hongdae", need: "hospital" });
-    expect(text(r)).toContain("1339");
+    expect(text(r)).not.toContain("1339");
   });
 });
 

@@ -11,6 +11,8 @@
  * trailing "station"/"stn"/"역", then a confident fuzzy fallback.
  */
 import { cjkToKorean, resolveName } from "./fuzzy.js";
+import { toSimplified } from "./hanzi.js";
+import { englishNameOf } from "./localNames.js";
 import STATIONS_RAW from "./data/stationCoords.json" with { type: "json" };
 
 export interface GeoPlace {
@@ -73,6 +75,8 @@ export const PLACES: GeoPlace[] = [
   { label: "Gwangalli (Busan)", lng: 129.1187, lat: 35.1532, aliases: ["gwangalli", "gwangan", "광안리", "광안"] },
   { label: "Nampo-dong / Jagalchi (Busan)", lng: 129.0306, lat: 35.0975, aliases: ["nampo", "nampo-dong", "jagalchi", "남포동", "자갈치"] },
   { label: "Gamcheon Culture Village (Busan)", lng: 129.0107, lat: 35.0976, aliases: ["gamcheon", "감천", "감천문화마을"] },
+  { label: "Jagalchi Market (Busan)", lng: 129.0306, lat: 35.0966, aliases: ["jagalchi", "jagalchi market", "jagalchi market & nampo", "자갈치시장", "자갈치"] },
+  { label: "Songdo Beach (Busan)", lng: 129.0170, lat: 35.0755, aliases: ["songdo beach", "songdo beach & cloud trails cable car", "부산 송도해수욕장", "송도해상케이블카"] },
   { label: "Jeju City", lng: 126.5312, lat: 33.4996, aliases: ["jeju", "jeju city", "제주", "제주시", "済州", "濟州", "济州", "チェジュ"] },
   { label: "Seogwipo (Jeju)", lng: 126.5601, lat: 33.2542, aliases: ["seogwipo", "서귀포"] },
   // Where most visitors to Jeju actually sleep. Without it, a phone in a Yeon-dong
@@ -308,7 +312,7 @@ export function findPlaceInText(text: string): GeoPlace | undefined {
   }
   // A station, named with its suffix — only when it says more than a landmark
   // did, so "Hongdae" keeps meaning the neighbourhood.
-  const station = stationInText(t) ?? stationInText((text ?? "").toLowerCase());
+  const station = stationInText(t) ?? stationInText((text ?? "").toLowerCase()) ?? stationInText(toSimplified(text ?? "").replace(/[駅驛]/g, "站"));
   if (station && (!best || station.len > best.len)) return station.place;
   return best?.p;
 }
@@ -317,13 +321,20 @@ export function findPlaceInText(text: string): GeoPlace | undefined {
  *  Tolerates typos/spacing/variant phrasings via a confident fuzzy fallback
  *  (e.g. "Incheon International Airport", "Incheon Airport Terminal 1"). */
 export function resolvePlaceCoord(input: string): GeoPlace | undefined {
+  const own = englishNameOf(input);
+  return placeNamed(input) ?? (own ? (placeNamed(own) ?? findPlaceInText(own)) : undefined);
+}
+
+function placeNamed(input: string): GeoPlace | undefined {
   const raw = cjkToKorean(input ?? "").trim();
   if (!raw) return undefined;
   const exact = INDEX.get(raw.toLowerCase());
   if (exact) return exact;
   // Every station, by exact name in any of our four languages — before the fuzzy
   // pass, because an exact station is surer than a near-miss landmark.
-  const station = STATION_INDEX.get(bareStation(raw)) ?? STATION_INDEX.get(bareStation(input ?? ""));
+  const station = STATION_INDEX.get(bareStation(raw)) ?? STATION_INDEX.get(bareStation(input ?? "")) ??
+    // 龍山駅 and 龍山站 are 龙山站.
+    STATION_INDEX.get(bareStation(toSimplified(input ?? "").replace(/[駅驛]/g, "站")));
   // Someone who says "역" or "Station" means the station. Stripping the suffix and
   // matching what is left sent 수원역 to Hwaseong Haenggung, 1.7 km away and on the
   // far side of the trip we were being asked to plan.
@@ -347,7 +358,13 @@ export function resolvePlaceCoord(input: string): GeoPlace | undefined {
  * still lets a misspelt "Gyeongbokgoong" find the palace.
  */
 function keepsEveryWord(asked: string, place: GeoPlace): boolean {
-  if (/[^\x00-\x7f]/.test(asked)) return true;
+  if (/[^\x00-\x7f]/.test(asked)) {
+    // Korean has no spaces to count words by, and most names end alike: 흰여울문화마을
+    // and 양동마을 were both "near" 하회마을, a hundred kilometres off. One letter
+    // wrong is a slip; more is another place.
+    const q = asked.replace(/\s+/g, "");
+    return [place.label, ...place.aliases].some((a) => q.length >= 4 && offByOne(q, a.replace(/\s+/g, "")));
+  }
   const words = (s: string) =>
     s
       .toLowerCase()
@@ -355,6 +372,16 @@ function keepsEveryWord(asked: string, place: GeoPlace): boolean {
       .filter((w) => w.length >= 3 && !FILLER.has(w));
   const known = words([place.label, ...place.aliases].join(" "));
   return words(asked).every((w) => known.some((k) => k.startsWith(w.slice(0, 4)) || w.startsWith(k.slice(0, 4))));
+}
+
+/** Same, or one letter added, dropped or changed. */
+function offByOne(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
 }
 
 const FILLER = new Set(["the", "and", "near", "korea"]);

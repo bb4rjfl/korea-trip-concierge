@@ -2,7 +2,7 @@ import { z } from "zod";
 import { SERVICE_NAME } from "../lib/constants.js";
 import { ok, fail, notConnected } from "../lib/responses.js";
 import { hasKey } from "../lib/env.js";
-import { searchJeju } from "../lib/sources/jeju.js";
+import { jejuBest, searchJeju } from "../lib/sources/jeju.js";
 import type { Choice } from "../lib/footer.js";
 import type { ToolDef } from "./types.js";
 
@@ -29,7 +29,7 @@ const CATEGORIES = ["attraction", "restaurant", "festival", "shopping", "accommo
 
 // Marquee Jeju sights — seeded ahead of the live list for the sightseeing views,
 // so VisitJeju's "latest" ordering doesn't bury the icons under niche operators (P8).
-const JEJU_ICONS = [
+export const JEJU_ICONS = [
   "**Seongsan Ilchulbong (Sunrise Peak)** — UNESCO tuff cone; the classic sunrise hike",
   "**Hallasan** — Korea's highest peak; day hikes and crater lake (start early)",
   "**Manjanggul Cave** — a walkable UNESCO lava tube (~11°C inside)",
@@ -66,6 +66,7 @@ export const getJejuInfo: ToolDef = {
     // Accept number or string and clamp in the handler — a min/max schema leaked a
     // raw -32602 on out-of-range/wrong-type, the one non-z.string field left (V6-3).
     limit: z.union([z.number(), z.string()]).optional().describe("How many results, 1–10 (default 6; out-of-range is clamped)."),
+    language: z.string().optional().describe("Language of names, addresses and descriptions: en, ko, ja or zh (default en)."),
   },
   annotations: {
     title: "Jeju Island Info",
@@ -89,7 +90,10 @@ export const getJejuInfo: ToolDef = {
     }
 
     try {
-      const places = await searchJeju({ category, limit });
+      const language = String(args.language ?? "en").toLowerCase().slice(0, 2);
+      const sights = !category || category === "attraction";
+      const best = sights ? await jejuBest(language, limit) : [];
+      const places = best.length ? best : await searchJeju({ category, limit, language });
       if (places.length === 0) {
         return fail(
           "No Jeju results right now",
@@ -103,10 +107,10 @@ export const getJejuInfo: ToolDef = {
         lines.push("⭐ **Must-see sights**", ...JEJU_ICONS.map((s) => `- ${s}`), "", "_More from VisitJeju:_", "");
       }
       for (const p of places) {
-        lines.push(`**${p.title}**${p.category ? ` · _${p.category}_` : ""}`);
+        lines.push(`**${p.title}**${p.category && !sights ? ` · _${p.category}_` : ""}`);
         if (p.address) lines.push(`📍 ${p.address}`);
         if (p.intro) lines.push(p.intro.length > 160 ? p.intro.slice(0, 157) + "..." : p.intro);
-        if (p.tel) lines.push(`☎️ ${p.tel}`);
+        if (/\d{3}/.test(p.tel ?? "")) lines.push(`☎️ ${p.tel}`);
         lines.push("");
       }
       lines.push("_Tip: ask for a transit route to plan how to reach any of these._");

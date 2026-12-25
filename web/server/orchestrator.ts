@@ -3,11 +3,20 @@
  * chip extraction. Stateless: the client sends its own recent history.
  */
 
+import { koreanAddressOf } from "../../src/lib/sources/poi.js";
+import { asksTrainStatus, asksWhatICanEat, dietCard, trainStatusCard } from "../../src/lib/plainAnswers.js";
+import { withFixedText } from "../../src/lib/fixedText.js";
 import { executeTool, CATALOG_BY_NAME } from "./catalog.js";
 import { parseToolMarkdown, type Chip } from "./chips.js";
 import { llmDecide, llmEnabled, llmTranslate, type ChatTurn } from "./llm.js";
-import { criticalRoute, detectLang, isTraditionalChinese, routeText, type Lang } from "./router.js";
-import { backfillArgs, contextHint, deriveContext } from "./context.js";
+import { findCity, ABOUT_MONEY, criticalBus, criticalRoute, detectLang, nearestTool, isTraditionalChinese, routeText, type Lang } from "./router.js";
+import { backfillArgs, contextHint, deriveContext, theirOrigin } from "./context.js";
+import { koreanNameOf, withLocalNames } from "../../src/lib/localNames.js";
+import { englishLeft, wrongLanguage } from "./script.js";
+import { chipText, localPlace, withLocalStations } from "./chipText.js";
+import { landmarkNamed } from "../../src/lib/landmarks.js";
+import { asksWhichIsOpen, followUp, lastAct, makeAct, topicOf, type Act } from "./followup.js";
+import { openNowCard } from "../../src/lib/openNow.js";
 import { localizeLabels, toTraditional } from "./labels.js";
 import { asksAboutExit, exitFor } from "../../src/lib/exits.js";
 import { understand, readingNote, isEmptyReading } from "../../src/lib/understand.js";
@@ -73,7 +82,7 @@ export interface ChatResponse {
    * `toolMarkdown` is what to show if it cannot — location off, no fix.
    */
   device?: DeviceTask;
-  meta: { tool?: string; lang: Lang; engine: "llm" | "rules" | "none"; ms: number };
+  meta: { tool?: string; /** What this answer was; the client sends it back with the conversation. */ act?: Act; lang: Lang; engine: "llm" | "rules" | "none"; ms: number };
 }
 
 /** Progress events for the SSE transport (client shows live stage labels). */
@@ -251,10 +260,10 @@ export function isLifeThreatening(text: string): boolean {
 
 /** Ambulance-first banner, shown above whatever else we found. */
 const EMERGENCY_BANNER: Record<Lang, string> = {
-  en: "🚨 **If this is an emergency, call 119 now** — ambulance & fire, free, with interpretation. Not sure? **1339** for medical advice, **1330** for a 24h English hotline that can interpret for you. Police: **112**.",
-  ko: "🚨 **응급 상황이면 지금 119로 전화하세요** — 구급차·소방(무료, 통역 지원). 판단이 어려우면 **1339**(의료 상담), **1330**(24시간 다국어 통역 연결). 경찰: **112**.",
-  ja: "🚨 **緊急の場合は今すぐ119番へ** — 救急車・消防(無料、通訳あり)。判断に迷うときは **1339**(医療相談)、**1330**(24時間多言語ホットライン・通訳可)。警察は **112**。",
-  zh: "🚨 **如果是紧急情况，请立即拨打 119** — 救护车/消防(免费,可提供翻译)。不确定时可拨 **1339**(医疗咨询)或 **1330**(24小时多语种热线,可代为翻译)。报警：**112**。",
+  en: "🚨 **If this is an emergency, call 119 now** — ambulance & fire, free, with interpretation. Not sure? 119 gives medical advice too, and **1330** is a 24h English hotline that can interpret for you. Police: **112**.",
+  ko: "🚨 **응급 상황이면 지금 119로 전화하세요** — 구급차·소방(무료, 통역 지원). 판단이 어려울 때도 119가 의료 상담을 해 줘요. **1330**은 24시간 다국어 통역을 연결해 줘요. 경찰: **112**.",
+  ja: "🚨 **緊急の場合は今すぐ119番へ** — 救急車・消防(無料、通訳あり)。判断に迷うときも119で医療相談ができます。**1330**は24時間の多言語ホットラインで通訳も可能です。警察は **112**。",
+  zh: "🚨 **如果是紧急情况，请立即拨打 119** — 救护车/消防(免费,可提供翻译)。不确定时119也提供医疗咨询，**1330**是24小时多语种热线，可代为翻译。报警：**112**。",
 };
 /** Marker used to carry the chip labels through one translation call with the body. */
 const CHIP_MARKER = "<<<CHIPS>>>";
@@ -311,9 +320,11 @@ async function composeAnswer(
     reading.rightNow || reading.qualities.includes("indoor") || reading.qualities.includes("outdoor");
   let weather: string | undefined;
   if (wantsWeather) {
-    const wx = await getWeather(resolveCityGeo("Seoul")).catch(() => undefined);
+    // Seoul's -9°C was the advice for Haeundae.
+    const city = findCity(said) ?? findCity(card) ?? "Seoul";
+    const wx = await getWeather(resolveCityGeo(city)).catch(() => undefined);
     if (wx) {
-      weather = [wx.tempC != null ? `${wx.tempC}°C` : "", wx.sky, wx.precip, wx.rainProb != null ? `rain ${wx.rainProb}%` : ""]
+      weather = [`${city}:`, wx.tempC != null ? `${wx.tempC}°C` : "", wx.sky, wx.precip, wx.rainProb != null ? `rain ${wx.rainProb}%` : ""]
         .filter(Boolean)
         .join(", ");
     }
@@ -322,8 +333,24 @@ async function composeAnswer(
     said,
     card,
     lang,
-    situation: { nowKST, weather, profile: isEmptyReading(reading) ? undefined : readingNote(reading) },
+    // The hour only when they asked about now: given it, every guide written after
+    // midnight opened with "shops are closed at 01:41".
+    situation: { nowKST: reading.rightNow || /^(?:🕒|🚌|🚇)/u.test(card) ? nowKST : undefined, weather, profile: isEmptyReading(reading) ? undefined : readingNote(reading) },
   });
+}
+
+/** Places and stations by the names on their own signs, before any model sees them. */
+const toLocal = (body: string, lang: Lang): string =>
+  withLocalNames(withLocalStations(withFixedText(lang === "ko" ? asKoreanWrites(body) : body, lang), lang), lang);
+
+/** For a Korean reader a shop is its sign, not our romanization of it, and an address is the Korean one. */
+function asKoreanWrites(body: string): string {
+  return body
+    .replace(/^(\*\*\d+\. )[^*\n(가-힣]*[^*\n(]*? \(([^()\n]*[가-힣][^()\n]*)\)\*\*/gm, "$1$2**")
+    .replace(/^(\s*📍 )([^\n·]+?)(?=\s*(?:·|$))/gm, (all, pre: string, addr: string) => {
+      const ko = koreanAddressOf(addr);
+      return ko ? `${pre}${ko}` : all;
+    });
 }
 
 async function localizeAnswer(
@@ -334,13 +361,11 @@ async function localizeAnswer(
 ): Promise<{ body: string; chips: Chip[] }> {
   if (lang === "en") return { body, chips };
 
-  // Korean chips: prefer the tools' hand-written cmdKo. Six tools ship none at
-  // all (40 chips, 27 English-only), so the gaps are translated rather than left
-  // as English buttons under a Korean answer.
-  const base = lang === "ko" ? chips.map((c) => (c.cmdKo ? { ...c, cmdEn: c.cmdKo } : c)) : chips;
-  const needsLabel = base
-    .map((c, i) => ({ c, i }))
-    .filter(({ c }) => (lang === "ko" ? !c.cmdKo : true));
+  // Our own buttons come from the table; a tool's hand-written Korean next; only
+  // what neither covers is translated.
+  const known = chips.map((c) => chipText(c.cmdEn, lang) ?? (lang === "ko" ? c.cmdKo : undefined));
+  const base = chips.map((c, i) => (known[i] ? { ...c, cmdEn: known[i]! } : c));
+  const needsLabel = base.map((c, i) => ({ c, i })).filter(({ i }) => !known[i] && !chips[i].locate);
 
   if (!llmEnabled() || needsLabel.length === 0) {
     return { body: await localizeToolBody(body, lang, traditional), chips: base };
@@ -376,7 +401,7 @@ async function localizeToolBody(body: string, lang: Lang, traditional = false): 
   // a card built from Japanese tourism data reads as Japanese overall while every
   // header we wrote is still in English.
   const labelled = localizeLabels(body, lang);
-  if (labelled.length < 40 || scriptShare(labelled, lang) >= 0.8) return labelled;
+  if (labelled.length < 40 || scriptShare(labelled, lang) >= 0.8 || !englishLeft(labelled)) return labelled;
   const translated = await llmTranslate(labelled, lang, 9000, traditional);
   if (translated) return translated;
   if (scriptShare(labelled, lang) >= 0.05) return labelled; // partially localized — usable as-is
@@ -410,6 +435,14 @@ export function extractPlaceNames(md: string): string[] {
   return names;
 }
 
+/** Every place a list or a course named, from our own card — before anything rewrites it. */
+export function placesNamed(card: string, tool: string): string[] {
+  if (!IMAGE_TOOLS.has(tool) || tool === "getNowInfo") return [];
+  if (tool === "getAreaGuide") return [...card.matchAll(/^- ([^*\n(]{3,60}?)(?:\s*\(.*)?$/gm)].map((m) => m[1].trim()).slice(0, 8);
+  const re = tool === "recommendTripCourse" ? /^\s*(?:-|↔ _or:_)\s*\*\*([^*\n]{3,80})\*\*/gm : /^(?:-\s*)?\*\*(?:\d+\.\s+)([^*\n]{2,80})\*\*/gm;
+  return [...new Set([...card.matchAll(re)].map((m) => m[1].trim()))].slice(0, 24);
+}
+
 /**
  * Fetch TourAPI photos for up to 3 places named in the answer. Fail-soft: any
  * miss/mismatch just drops that photo. Adds real KTO imagery to the chat (and
@@ -424,7 +457,7 @@ async function enrichImages(body: string, tool: string | undefined, lang: Lang):
   const found = await Promise.all(
     names.map(async (raw) => {
       // Prefer the Korean parenthetical (best TourAPI recall), else the clean name.
-      const ko = /[(（]([가-힣][^)）]*)[)）]/.exec(raw)?.[1]?.trim();
+      const ko = /[(（]([가-힣][^)）]*)[)）]/.exec(raw)?.[1]?.trim() ?? koreanNameOf(raw);
       const query = (ko ?? raw.replace(/\s*[(（][^)）]*[)）]/g, "")).trim();
       if (query.length < 2) return null;
       try {
@@ -435,7 +468,7 @@ async function enrichImages(body: string, tool: string | undefined, lang: Lang):
         const t = p.title.toLowerCase();
         const q = query.toLowerCase();
         if (!t.includes(q.slice(0, Math.min(q.length, 6))) && !q.includes(t.slice(0, 6))) return null;
-        return { title: raw.replace(/\s*[(（][^)）]*[)）]/g, "").trim(), image: p.image };
+        return { title: withLocalNames(raw, lang).replace(/\s*[(（][^)）]*[)）]/g, "").trim(), image: p.image };
       } catch {
         return null;
       }
@@ -633,6 +666,65 @@ const DEFAULT_CHIPS_BY_LANG: Record<Lang, Chip[]> = {
   ],
 };
 
+/**
+ * In the middle of a conversation, the welcome message is the wrong thing to
+ * say to someone we did not understand: it reads as having forgotten them.
+ */
+const NOT_UNDERSTOOD: Record<Lang, (topic?: string) => string> = {
+  en: (t) => `Sorry, I didn't get that${t ? ` — is it still about **${t}**` : ""}? Tap one below, or tell me the place and what you need.`,
+  ko: (t) => `죄송해요, 잘 이해하지 못했어요.${t ? ` 아직 **${t}** 이야기인가요?` : ""} 아래에서 고르시거나, 장소와 필요한 것을 말씀해 주세요.`,
+  ja: (t) => `すみません、うまく理解できませんでした。${t ? `**${t}**のことでしょうか？` : ""}下から選ぶか、場所と知りたいことを教えてください。`,
+  zh: (t) => `抱歉，我没太明白。${t ? `还是关于**${t}**吗？` : ""}请点下面的选项，或告诉我地点和你需要什么。`,
+};
+
+/** What to ask next about a place: a neighbourhood is not open or shut. */
+function aboutTopic(topic: string, isArea: boolean): Chip[] {
+  return [
+    { emoji: "🚇", cmdEn: `How do I get to ${topic}?` },
+    isArea ? { emoji: "🏛️", cmdEn: `Things to see in ${topic}` } : { emoji: "🕒", cmdEn: `Is ${topic} open right now?` },
+    { emoji: "🍽️", cmdEn: `Where to eat near ${topic}?` },
+  ];
+}
+
+function topicChips(lang: Lang, act: Act | undefined): Chip[] {
+  const topic = topicOf(act);
+  if (!topic) return DEFAULT_CHIPS_BY_LANG[lang];
+  const isArea = !landmarkNamed(topic) || topic === act?.args.area;
+  return aboutTopic(topic, isArea).map((c) => ({ ...c, cmdEn: chipText(c.cmdEn, lang) ?? c.cmdEn }));
+}
+
+/** Where to go from a list: there, or somewhere to eat by it. Translated with the card. */
+function topicChipsEn(place: string): Chip[] {
+  return [
+    { emoji: "🚇", cmdEn: `How do I get to ${place}?` },
+    { emoji: "🍽️", cmdEn: `Where to eat near ${place}?` },
+    { emoji: "🔄", cmdEn: "Show me something else", cmdKo: "다른 거 보여줘" },
+  ];
+}
+
+const HOSPITAL_CHIPS = (card: string): Chip[] => {
+  const first = /^- \*\*([^*]+)\*\*/m.exec(card)?.[1] ?? "the hospital";
+  return [
+    { emoji: "🚇", cmdEn: `How do I get to ${first}?` },
+    { emoji: "💊", cmdEn: "Find a pharmacy near me" },
+    { emoji: "💳", cmdEn: "How do I pay at a hospital?" },
+  ];
+};
+const DIET_CHIPS = (diet: string): Chip[] => [
+  { emoji: "🍽️", cmdEn: diet === "halal" ? "Halal restaurants in Itaewon" : `${diet === "vegan" ? "Vegan" : "Vegetarian"} restaurants in Itaewon` },
+  { emoji: "🍚", cmdEn: "What is in bibimbap?" },
+  { emoji: "💳", cmdEn: "How do I pay at restaurants?" },
+];
+const TRAIN_CHIPS: Chip[] = [
+  { emoji: "🚄", cmdEn: "How do I get from Seoul to Busan?" },
+  { emoji: "💳", cmdEn: "How do I pay for KTX?" },
+];
+/** Buttons on their own, in the reader's language. */
+async function localChips(chips: Chip[], lang: Lang, hant: boolean): Promise<Chip[]> {
+  if (lang === "en") return chips;
+  return (await localizeAnswer("—", chips, lang, hant)).chips;
+}
+
 /** A safety banner put at the head of whatever the phone will show. */
 function bannerFirst(task: DeviceTask | undefined, banner: string): DeviceTask | undefined {
   if (!task) return task;
@@ -724,7 +816,19 @@ ${partial.reply ?? ""}`.trim(),
   if (!urgent && asksEnglishHospital(text)) {
     return done({
       toolMarkdown: await localizeToolBody(hospitalCard(text), lang, hant),
-      chips: DEFAULT_CHIPS_BY_LANG[lang],
+      chips: await localChips(HOSPITAL_CHIPS(hospitalCard(text)), lang, hant),
+      meta: { engine: "rules" },
+    });
+  }
+
+  // What to eat with a diet, and whether a train is late: a card of our own.
+  const diet = urgent ? undefined : asksWhatICanEat(text);
+  const plainCard = diet ? dietCard(diet) : !urgent && asksTrainStatus(text) ? trainStatusCard() : undefined;
+  if (plainCard) {
+    const shown = localizeLabels(toLocal(plainCard, lang), lang);
+    return done({
+      toolMarkdown: hant ? toTraditional(shown) : shown,
+      chips: await localChips(diet ? DIET_CHIPS(diet) : TRAIN_CHIPS, lang, hant),
       meta: { engine: "rules" },
     });
   }
@@ -750,6 +854,23 @@ ${partial.reply ?? ""}`.trim(),
     }
   }
 
+  const act = lastAct(history);
+  // A message that only makes sense after the last answer — read against it.
+  const follow = urgent ? null : followUp(text, history);
+
+  // "Is one of these open right now?" — every place on the list, not the first.
+  if (!urgent && asksWhichIsOpen(text) && (act?.places?.length ?? 0) > 1) {
+    onStatus?.({ stage: "tool", tool: "getNowInfo" });
+    const card = await openNowCard(act!.places!);
+    const first = /\*\*1\. (.+?)\*\*/.exec(card)?.[1] ?? act!.places![0];
+    const shown = await localizeAnswer(toLocal(card, lang), topicChipsEn(first), lang, hant);
+    return done({
+      toolMarkdown: shown.body,
+      chips: shown.chips,
+      meta: { tool: "getNowInfo", engine: "rules", act: makeAct("getNowInfo", { place: first }, act!.places) },
+    });
+  }
+
   // "Near me", with nowhere named. The answer is worked out on the phone, from
   // its own fix; what the server contributes is knowing what they are after.
   // A route that starts "here" is not this — its destination is named.
@@ -761,8 +882,11 @@ ${partial.reply ?? ""}`.trim(),
     let toolCall: { name: string; args: Record<string, unknown> } | null = null;
 
     // Safety- and correctness-critical intents are decided before the model.
-    const critical = criticalRoute(text);
-    if (critical) {
+    const critical = follow ? null : criticalRoute(text);
+    if (follow) {
+      toolCall = { name: follow.tool, args: { ...follow.args } };
+      engine = "rules";
+    } else if (critical) {
       toolCall = { name: critical.tool, args: critical.args };
       engine = "rules";
     }
@@ -779,7 +903,7 @@ ${partial.reply ?? ""}`.trim(),
 
     if (!toolCall && llmEnabled()) {
       onStatus?.({ stage: "routing" });
-      const decision = await llmDecide(history, lang, contextHint(ctx));
+      const decision = await llmDecide(history, lang, contextHint(ctx, act));
       if (decision?.kind === "text") {
         // A clarifying question is the wrong answer when the conversation already
         // holds the missing piece: tapping "How do I get to Dongdaemun?" used to
@@ -795,19 +919,33 @@ ${partial.reply ?? ""}`.trim(),
           toolCall = { name: "searchPlaceForeigner", args: { query: text } };
           engine = "rules";
         } else {
-          return done({ reply: decision.text, chips: DEFAULT_CHIPS_BY_LANG[lang], meta: { engine: "llm" } });
+          // Still the same conversation: what we were talking about carries over,
+          // so "show me something else" two messages on still has something to go by.
+          const topic = topicOf(act);
+          const bad = wrongLanguage(decision.text, lang, text);
+          return done({
+            reply: bad ? NOT_UNDERSTOOD[lang](topic && localPlace(topic, lang)) : decision.text,
+            chips: topicChips(lang, act),
+            meta: { engine: "llm", ...(act ? { act } : {}) },
+          });
         }
       }
       if (decision?.kind === "tool") {
         // Normalize hallucinated variants (case/underscores) before giving up.
-        const exact = CATALOG_BY_NAME.has(decision.name)
-          ? decision.name
-          : [...CATALOG_BY_NAME.keys()].find(
-              (k) => k.toLowerCase() === decision.name.toLowerCase().replace(/[_-]/g, ""),
-            );
+        const exact = nearestTool(decision.name, [...CATALOG_BY_NAME.keys()]);
         if (exact) {
-          toolCall = { name: exact, args: decision.args };
+          toolCall = { name: exact, args: { ...decision.args } };
           engine = "llm";
+          // The sentence itself sometimes says more than the model passed on:
+          // "When does bus 143 come to Sinsa station?" arrived without the stop.
+          const plain = routeText(text, lang);
+          if (plain?.tool === exact) {
+            for (const [k, v] of Object.entries(plain.args)) if (toolCall.args[k] == null || toolCall.args[k] === "") toolCall.args[k] = v;
+          }
+          if (exact === "getTransitRoute") {
+            const from = theirOrigin(toolCall.args.from, history, toolCall.args.to);
+            if (from === undefined) delete toolCall.args.from;
+          }
         } else {
           console.warn(`[llm] unknown tool from model: ${decision.name}`);
         }
@@ -834,7 +972,10 @@ ${partial.reply ?? ""}`.trim(),
     // arbitrating: "명동에서 카드 되는 식당 알려줘" is about cards *and* is a
     // request for restaurants, and the payment guide is not an answer to it.
     const reading = understand(text);
-    if (toolCall && GENERIC_TOOLS.has(toolCall.name) && (reading.urgent || reading.permission)) {
+    // The payment guide is a catch-all too when nothing was said about money: "can
+    // I bring my dog into a cafe" came back as how to pay in one.
+    const catchAll = toolCall && (GENERIC_TOOLS.has(toolCall.name) || (toolCall.name === "explainPayment" && !ABOUT_MONEY.test(text)));
+    if (toolCall && !follow && catchAll && (reading.urgent || reading.permission)) {
       // Guides and cards only. Payment documents were included at first and
       // hijacked "how do I get to my hotel with no phone and no cash" into a
       // guide about paying hotels, on the strength of the word "hotel" — and
@@ -869,7 +1010,11 @@ ${partial.reply ?? ""}`.trim(),
 
     // 4) Nothing routed → welcome/help.
     if (!toolCall) {
-      return done({ reply: WELCOME[lang], chips: DEFAULT_CHIPS_BY_LANG[lang] });
+      if (!history.some((h) => h.role === "assistant")) {
+        return done({ reply: WELCOME[lang], chips: DEFAULT_CHIPS_BY_LANG[lang] });
+      }
+      const topic = topicOf(act);
+      return done({ reply: NOT_UNDERSTOOD[lang](topic && localPlace(topic, lang)), chips: topicChips(lang, act), meta: { ...(act ? { act } : {}) } });
     }
 
     // 4) Execute (zod-validated); missing required args → friendly clarify.
@@ -888,12 +1033,12 @@ ${partial.reply ?? ""}`.trim(),
           device,
           reply: WHERE_ARE_YOU[lang],
           chips: nearMeChips(text, lang, device, ctx.area),
-          meta: { tool: toolCall.name, engine },
+          meta: { tool: toolCall.name, engine, act: makeAct(toolCall.name, { query: text }) },
         });
       }
     }
 
-    const filled = backfillArgs(toolCall.name, toolCall.args, ctx);
+    const filled = follow ? { ...toolCall.args } : backfillArgs(toolCall.name, toolCall.args, ctx);
     // "Me", "here", "nearby" are not places. The model wrote "me" into the area
     // of "is there a convenience store near me" and the card came back titled
     // "Convenience store in me". A place slot holding one of these is empty.
@@ -910,6 +1055,15 @@ ${partial.reply ?? ""}`.trim(),
       filled[slot] = saidPlace;
     }
 
+    // The stop they named, whatever the model made of the sentence.
+    if (toolCall.name === "trackBusArrival" && !follow) {
+      const said = criticalBus(text);
+      if (said) filled.dropOffStop = said;
+    }
+
+    // Jeju's own tourism catalogue comes in the reader's language.
+    if (toolCall.name === "getJejuInfo") filled.language = lang;
+
     // A route that starts "here", or has no start at all. The phone can plan it
     // from where the traveller is standing; the card the tool writes below asks
     // for a starting point, for when it cannot. "From here" wins over whatever
@@ -918,7 +1072,10 @@ ${partial.reply ?? ""}`.trim(),
     if (toolCall.name === "getTransitRoute") {
       if (asksFromHere(text)) delete filled.from;
       const to = String(filled.to ?? "").trim();
-      if (to && !String(filled.from ?? "").trim()) fromHere = await localizeTask(await routeTaskFor(to), lang, hant);
+      if (to && !String(filled.from ?? "").trim()) {
+        const mode = filled.mode === "bus" || filled.mode === "subway" ? filled.mode : undefined;
+        fromHere = await localizeTask(await routeTaskFor(to, mode), lang, hant);
+      }
     }
     // "When's the next train?" with no station: the one nearest them, if the phone knows.
     if (toolCall.name === "trackSubwayArrival" && !String(filled.station ?? "").trim()) fromHere = { kind: "trains" };
@@ -963,8 +1120,9 @@ ${partial.reply ?? ""}`.trim(),
     // course cards was not enough: the candidate pool refreshes in the
     // background, so recomputing "what the first course was" does not reproduce
     // it, and a stop could reappear on the very next ask.
-    if (toolCall.name === "recommendTripCourse" && !String(filled.alreadyShown ?? "").trim()) {
-      const shown = history
+    if (toolCall.name === "recommendTripCourse") {
+      const recorded = history.flatMap((h) => (h.act?.tool === "recommendTripCourse" ? (h.act.places ?? []) : []));
+      const shown = recorded.length ? recorded : history
         .filter((h) => h.role === "assistant")
         // Bold names anywhere, not list items at the start of a line: the answer
         // is composed now, and a stop can appear mid-sentence. Parsing our own
@@ -976,8 +1134,14 @@ ${partial.reply ?? ""}`.trim(),
     }
 
     if (toolCall.name === "recommendTripCourse" && !Number(filled.variant)) {
-      const alreadyShown = history.filter((h) => h.role === "assistant" && looksLikeACourse(h.content ?? "")).length;
+      const alreadyShown = history.filter((h) => h.role === "assistant" && (h.act ? h.act.tool === "recommendTripCourse" : looksLikeACourse(h.content ?? ""))).length;
       if (alreadyShown > 0) filled.variant = alreadyShown;
+    }
+    // "Something else" after a list of places: the same search without them.
+    if (follow?.another && toolCall.name === "searchPlaceForeigner") {
+      const seen = history.flatMap((h) => [...(h.act?.places ?? []), h.act?.tool === "getNowInfo" ? h.act.args.place : undefined]);
+      const names = seen.filter((n): n is string => Boolean(n)).map((n) => landmarkNamed(n)?.name ?? n);
+      if (names.length) filled.alreadyShown = [...new Set(names)].slice(-24).join(" | ");
     }
     // These two match on how a person phrases a problem — that is their whole
     // design — and the model hands them a tidied noun instead. "My card was
@@ -993,10 +1157,10 @@ ${partial.reply ?? ""}`.trim(),
 
     // Place search keeps its tidied query for the API and gets the sentence too,
     // because the tidying is where "exhausted from shopping" goes missing.
-    if (toolCall.name === "searchPlaceForeigner" && text.trim()) filled.said = text.trim();
+    if (toolCall.name === "searchPlaceForeigner" && !follow && text.trim()) filled.said = text.trim();
 
-    if (toolCall.name === "explainPayment" && text.trim()) filled.situation = text.trim();
-    if (toolCall.name === "explainKoreanService" && text.trim()) filled.service = text.trim();
+    if (toolCall.name === "explainPayment" && !follow && text.trim()) filled.situation = text.trim();
+    if (toolCall.name === "explainKoreanService" && !follow && text.trim()) filled.service = text.trim();
 
     // A tool only ever sees the arguments the model extracted, never the sentence
     // they came from — so "I'm vegan and my friend eats only halal, where can we
@@ -1034,10 +1198,22 @@ ${partial.reply ?? ""}`.trim(),
       const reply = asks.length
         ? `${CLARIFY_PREFIX[lang]} ${asks.join(" ")}`
         : `${CLARIFY_PREFIX[lang]} ${result.invalidArgs.join(", ")}?`;
-      return done({ reply, chips: [], meta: { tool: toolCall.name, engine } });
+      return done({ reply, chips: [], meta: { tool: toolCall.name, engine, act: makeAct(toolCall.name, filled) } });
     }
 
     const { body, chips } = parseToolMarkdown(result.markdown);
+    const did = makeAct(toolCall.name, filled, placesNamed(body, toolCall.name));
+    // A route button between two stops whose names we only have in English is not
+    // a button a Japanese reader can read: point it at a stop we can name.
+    if (toolCall.name === "recommendTripCourse" && lang !== "en") {
+      const readable = (p: string): boolean => !/[A-Za-z]{3,}.*[A-Za-z]{3,}/.test(localPlace(p, lang).replace(/COEX|DDP|SMTOWN|K-?pop/gi, ""));
+      for (const c of chips) {
+        const m = /^How do I get from (.+) to (.+)\?$/.exec(c.cmdEn);
+        if (!m || (readable(m[1]) && readable(m[2]))) continue;
+        const known = [m[1], m[2], ...(did.places ?? [])].find(readable);
+        if (known) c.cmdEn = `How do I get to ${known}?`;
+      }
+    }
     // "From where I am" is an action, not a sentence — see Chip.locate: the
     // phone plans the route from its own fix. The destination comes from the
     // arguments the tool ran with, not from the button's wording, which the
@@ -1066,8 +1242,9 @@ ${partial.reply ?? ""}`.trim(),
       // immediately (our own labels are translated by table, and the place names
       // and addresses are the part they need most), then replace it with the
       // translated version when it lands.
-      const draftBody = hant ? toTraditional(localizeLabels(body, lang)) : localizeLabels(body, lang);
-      const draftChips = lang === "ko" ? chips.map((c) => (c.cmdKo ? { ...c, cmdEn: c.cmdKo } : c)) : chips;
+      const named = localizeLabels(toLocal(body, lang), lang);
+      const draftBody = hant ? toTraditional(named) : named;
+      const draftChips = chips.map((c) => ({ ...c, cmdEn: chipText(c.cmdEn, lang) ?? (lang === "ko" ? c.cmdKo : undefined) ?? c.cmdEn }));
       onDraft?.({ toolMarkdown: draftBody, chips: draftChips });
     }
     // Translation and photo lookup run concurrently — photos ride inside the
@@ -1081,13 +1258,33 @@ ${partial.reply ?? ""}`.trim(),
     //
     // This is the half we were missing. A general assistant writes well and does
     // not know whether the gallery is open; we knew and did not write.
-    let composed = await composeAnswer(text, body, lang, reading);
+    // Our places under their own names in the reader's language, before a model
+    // sees them: it leaves them in English, or guesses.
+    const local = toLocal(body, lang);
+    for (const c of chips) if (c.cmdKo) c.cmdKo = withLocalNames(c.cmdKo, "ko");
+    // Directions, a day plan, the indoor list and what to say at the counter are
+    // already an answer: line by line what to do. Rewriting them lost a stop or
+    // the temperature, was thrown away for it, and cost the traveller two seconds.
+    const complete = toolCall.name === "getTransitRoute" || toolCall.name === "recommendTripCourse" || /^(?:☔|🚨) /.test(result.markdown);
+    let composed = complete ? null : await composeAnswer(text, local, lang, reading);
+    if (composed && lang !== "en") composed = localizeLabels(composed, lang);
     // What we understood has to survive the rewrite. The "Planned for" line is
     // how a traveller sees — and corrects — what we took from their words, and
     // the composer dropped it.
     const readBack = /^_(?:Planned for|Looking for)[^\n]*$/m.exec(body)?.[0];
     if (composed && readBack && !composed.includes(readBack)) {
-      composed = `${readBack}\n\n${composed}`;
+      composed = `${localizeLabels(readBack, lang)}\n\n${composed}`;
+    }
+    // A composed list may leave some of the card's places out. What is left is
+    // numbered from one, and "there" can only mean something they were shown.
+    if (composed && did.places?.length) {
+      const kept = did.places.filter((p) => composed!.includes(p) || composed!.includes(toLocal(p, lang)) || composed!.includes(localizeLabels(p, lang)));
+      if (kept.length) did.places = kept;
+    }
+    if (composed) {
+      let n = 0;
+      const numbers = [...composed.matchAll(/^\*\*(\d+)\. /gm)].map((m) => Number(m[1]));
+      if (numbers.some((x, i) => x !== i + 1) && new Set(numbers).size === numbers.length) composed = composed.replace(/^\*\*\d+\. /gm, () => `**${++n}. `);
     }
 
     const [localizedRaw, images] = await Promise.all([
@@ -1095,7 +1292,7 @@ ${partial.reply ?? ""}`.trim(),
       // its buttons still need localizing.
       composed
         ? localizeAnswer("", chips, lang, hant).then((r) => ({ body: composed, chips: r.chips }))
-        : localizeAnswer(body, chips, lang, hant),
+        : localizeAnswer(local, chips, lang, hant),
       enrichImages(composed ?? body, toolCall.name, lang),
     ]);
     // The client sends its own transcript back, so the previous card is right here.
@@ -1120,7 +1317,7 @@ ${note}`;
       // For a phone that already knows where it is: the route from there, or
       // the board at its station, in place of the card asking where to start.
       ...(fromHere ? { device: fromHere } : {}),
-      meta: { tool: toolCall.name, engine },
+      meta: { tool: toolCall.name, engine, act: did },
     });
   } catch (err) {
     console.error("[chat] pipeline error:", err);

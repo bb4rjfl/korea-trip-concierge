@@ -20,7 +20,7 @@ const { rerank } = await import("../src/lib/sources/reranker.js");
 
 /** What the API returns when the model replies with `order`. */
 function reply(text: string) {
-  return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) };
+  return { ok: true, json: async () => ({ choices: [{ message: { content: text }, finish_reason: "stop" }] }) };
 }
 
 const CANDIDATES = ["Gallery", "Library", "Mall", "Teahouse"].map((title, i) => ({
@@ -35,13 +35,13 @@ const query = () => `where should I go ${n++}`;
 
 describe("the reranker", () => {
   beforeEach(() => {
-    process.env.GEMINI_API_KEY = "test-key";
+    process.env.BIZROUTER_API_KEY = "test-key";
     delete process.env.RERANK;
     fetchWithTimeout.mockReset();
   });
 
   afterEach(() => {
-    delete process.env.GEMINI_API_KEY;
+    delete process.env.BIZROUTER_API_KEY;
   });
 
   it("returns the order the model gave", async () => {
@@ -112,7 +112,7 @@ describe("the reranker", () => {
     fetchWithTimeout.mockResolvedValue(reply('{"order":[0,1,2,3]}'));
     await rerank("somewhere quiet and indoors", CANDIDATES);
     const [url, init, timeout] = fetchWithTimeout.mock.calls[0];
-    expect(url).toContain("generateContent");
+    expect(url).toContain("/chat/completions");
     expect(String(init.body)).toContain("somewhere quiet and indoors");
     expect(String(init.body)).toContain("Teahouse");
     // What each candidate *is* — three sightseeing spots outranked the medical
