@@ -12,6 +12,7 @@ import { trainBoard } from "../../src/lib/sources/trainBoard.js";
 import { pharmacyFile } from "../../src/lib/sources/pharmacyIndex.js";
 import { normalizeLang, getPlaceDetail } from "../../src/lib/sources/tourapi.js";
 import { warmCityList } from "../../src/lib/sources/tago.js";
+import { warmForecasts } from "../../src/lib/sources/weatherair.js";
 import { CATALOG, CATALOG_BY_NAME } from "./catalog.js";
 import { validAct } from "./followup.js";
 import { handleChat, type ChatRequest } from "./orchestrator.js";
@@ -290,6 +291,9 @@ app.listen(port, () => {
   console.log(`[web] korea-trip-concierge-web listening on :${port} (llm=${llmEnabled() ? "on" : "off"}, client=${hasClient ? "dist" : "none"})`);
   try {
     warmCityList();
+    // Every forecast issue, while the shared daily quota lasts (see weatherair.ts).
+    void warmForecasts();
+    setInterval(() => void warmForecasts(), 60 * 60_000).unref();
     warmUpSources();
     warmCorpus();
     warmCoursePool();

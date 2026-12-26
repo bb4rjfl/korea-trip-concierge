@@ -100,13 +100,16 @@ interface FcstItem {
 }
 
 /** Pick the earliest forecast slot and extract TMP/SKY/PTY/POP. */
-export function parseWeather(items: FcstItem[]): Weather {
-  if (!Array.isArray(items) || items.length === 0) return {};
+export function parseWeather(all: FcstItem[], from = ""): Weather {
+  if (!Array.isArray(all) || all.length === 0) return {};
+  // A forecast kept from earlier in the day starts in the past: read it from `from` on.
+  const ahead = from ? all.filter((it) => `${it.fcstDate ?? ""}${it.fcstTime ?? ""}` >= from) : all;
+  const items = ahead.length ? ahead : all;
   const key = (it: FcstItem) => `${it.fcstDate ?? ""}${it.fcstTime ?? ""}`;
   const earliest = items.reduce((min, it) => (key(it) < min ? key(it) : min), key(items[0]));
   const slot = items.filter((it) => key(it) === earliest);
   const val = (cat: string) => slot.find((it) => it.category === cat)?.fcstValue;
-  const tmp = val("TMP");
+  const tmp = val("TMP") ?? val("T1H"); // T1H: the same reading in the next-hours feed
   const sky = val("SKY");
   const pty = val("PTY");
   const pop = val("POP");
@@ -156,7 +159,7 @@ export function parseTomorrow(items: FcstItem[], ymd = tomorrowYmd()): DayOutloo
   };
 }
 
-const weatherCache = new TtlCache<Weather>(30 * 60_000);
+const weatherCache = new TtlCache<Weather>(10 * 60_000);
 
 /** KMA base_date/base_time: latest published slot in KST (10-min buffer). */
 function baseSlot(): { date: string; time: string } {
@@ -173,22 +176,84 @@ function baseSlot(): { date: string; time: string } {
   return { date: ymd(k), time: String(slot).padStart(2, "0") + "00" };
 }
 
+const NOW_BASE = "http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtFcst";
+
+const kst = (ms: number): { ymd: string; hour: string; minute: number } => {
+  const s = new Date(ms + 9 * 3600_000).toISOString();
+  return { ymd: s.slice(0, 10).replace(/-/g, ""), hour: s.slice(11, 13), minute: Number(s.slice(14, 16)) };
+};
+
+/** One call to the agency. A refusal is thrown, never read as "no forecast". */
+async function kmaItems(base: string, city: CityGeo, date: string, time: string, rows: number): Promise<FcstItem[]> {
+  const sp = new URLSearchParams({
+    serviceKey: ENV.BUS_API_KEY,
+    dataType: "JSON",
+    numOfRows: String(rows),
+    pageNo: "1",
+    base_date: date,
+    base_time: time,
+    nx: String(city.nx),
+    ny: String(city.ny),
+  });
+  const json = await fetchJson<{ response?: { body?: { items?: { item?: FcstItem[] } } } }>(`${base}?${sp}`);
+  const items = json.response?.body?.items?.item ?? [];
+  if (!items.length) throw new Error("the weather agency sent no forecast");
+  return items;
+}
+
+/** The next six hours, issued at half past and published by a quarter to. */
+async function nextHours(city: CityGeo): Promise<FcstItem[]> {
+  const now = Date.now();
+  const t = kst(kst(now).minute >= 46 ? now : now - 3600_000);
+  return kmaItems(NOW_BASE, city, t.ymd, `${t.hour}30`, 60);
+}
+
+/**
+ * The days ahead, kept from the last time the agency gave them.
+ *
+ * This feed has a daily quota, and the key is shared: another service collects
+ * the whole country with it eight times a day, so from about 18:17 every request
+ * was refused until midnight and the weather vanished from every evening answer.
+ * The afternoon's forecast still covers tonight and tomorrow, so it is kept.
+ */
+const ahead = new Map<string, { slot: string; at: number; items: FcstItem[] }>();
+const KEEP_AHEAD_MS = 20 * 3600_000;
+
+async function daysAhead(city: CityGeo): Promise<FcstItem[]> {
+  const key = `${city.nx},${city.ny}`;
+  const { date, time } = baseSlot();
+  const had = ahead.get(key);
+  if (had?.slot === date + time) return had.items;
+  try {
+    const items = await kmaItems(KMA_BASE, city, date, time, 900); // enough rows to reach tomorrow
+    ahead.set(key, { slot: date + time, at: Date.now(), items });
+    return items;
+  } catch (err) {
+    if (had && Date.now() - had.at < KEEP_AHEAD_MS) return had.items;
+    throw err;
+  }
+}
+
+/** Collect the days ahead for every city we cover, while the quota lasts. */
+export async function warmForecasts(): Promise<void> {
+  for (const city of Object.values(CITIES)) await daysAhead(city).catch(() => undefined);
+}
+
 export async function getWeather(city: CityGeo): Promise<Weather> {
   return weatherCache.getOrLoad(`w:${city.nx},${city.ny}`, async () => {
-    const { date, time } = baseSlot();
-    const sp = new URLSearchParams({
-      serviceKey: ENV.BUS_API_KEY,
-      dataType: "JSON",
-      numOfRows: "900", // enough rows to reach tomorrow, not just the next few hours
-      pageNo: "1",
-      base_date: date,
-      base_time: time,
-      nx: String(city.nx),
-      ny: String(city.ny),
-    });
-    const json = await fetchJson<{ response?: { body?: { items?: { item?: FcstItem[] } } } }>(`${KMA_BASE}?${sp}`);
-    const items = json.response?.body?.items?.item ?? [];
-    return { ...parseWeather(items), tomorrow: parseTomorrow(items) };
+    const [soon, later] = await Promise.allSettled([nextHours(city), daysAhead(city)]);
+    if (soon.status === "rejected" && later.status === "rejected") throw soon.reason;
+    const t = kst(Date.now());
+    const from = `${t.ymd}${t.hour}00`;
+    const near = soon.status === "fulfilled" ? parseWeather(soon.value, from) : {};
+    const far = later.status === "fulfilled" ? parseWeather(later.value, from) : {};
+    return {
+      ...far,
+      ...Object.fromEntries(Object.entries(near).filter(([, v]) => v !== undefined)),
+      // The near feed knows whether it is raining, including that it is not.
+      precip: near.tempC !== undefined ? near.precip : far.precip,
+      tomorrow: later.status === "fulfilled" ? parseTomorrow(later.value) : undefined,
+    };
   });
 }
 
