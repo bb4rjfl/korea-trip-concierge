@@ -494,6 +494,30 @@ describe("Seoul subway", () => {
     expect(arrivals[1].status).toBe("arrived");
   });
 
+  it("every station in the capital area is found by the names on its sign, and is that station", async () => {
+    const { resolveStationFuzzy } = await import("../src/lib/romanize.js");
+    const { STATIONS } = await import("../src/lib/places.js");
+    const bad: string[] = [];
+    for (const s of STATIONS) {
+      if (s.k === "석남") continue; // "Seongnam" is the city
+      for (const q of [s.k, `${s.k.replace(/역$/, "")}역`, s.e, `${s.e.replace(/ Station$/, "")} Station`]) {
+        const r = resolveStationFuzzy(q);
+        const got = r.kind === "exact" ? r.item.ko.replace(/역$/, "") : r.kind;
+        if (got !== s.k.replace(/역$/, "")) bad.push(`${q} → ${got}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("a name that is not one of the capital's stations is asked about, never answered with another station", async () => {
+    const { resolveStationFuzzy } = await import("../src/lib/romanize.js");
+    const { regionalCityOf } = await import("../src/lib/sources/seoulSubway.js");
+    for (const q of ["Jeonju", "Bukchon", "Haeundae", "Gyeongju Station", "Daegu", "Seomyeon", "Atlantis"]) expect(resolveStationFuzzy(q).kind, q).not.toBe("exact");
+    expect(resolveStationFuzzy("Gangnm")).toMatchObject({ kind: "exact", item: { ko: "강남" } });
+    expect(regionalCityOf("Seomyeon Station")).toBe("Busan");
+    expect(regionalCityOf("Mangwon")).toBeUndefined();
+  });
+
   it("parseArrivals leaves out a train that has gone, and says how far off the others are", () => {
     const row = { subwayId: "1063", trainLineNm: "문산행 - 가좌방면", bstatnNm: "문산", barvlDt: "0" };
     const got = parseArrivals({

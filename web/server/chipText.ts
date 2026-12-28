@@ -11,6 +11,7 @@
 import type { Lang } from "./router.js";
 import { cityName, withLocalNames } from "../../src/lib/localNames.js";
 import { STATIONS } from "../../src/lib/places.js";
+import { resolveStationFuzzy, romanizeText } from "../../src/lib/romanize.js";
 
 type Row = [RegExp, string, string, string];
 
@@ -96,15 +97,67 @@ export function localPlace(name: string, lang: Lang): string {
 /** 江南, the way it is written in the question, before カンナム, the way it is read out. */
 function stationName(s: (typeof STATIONS)[number], lang: Lang): string | undefined {
   const known = withLocalNames(s.e, lang);
-  if (known !== s.e) return known;
+  // Half of it known is no name at all: "東大門 History Culture Park".
+  if (known !== s.e && !/[A-Za-z]{3}/.test(known)) return known;
   return lang === "ja" ? s.j : lang === "zh" ? s.z : s.k;
 }
 
 const STATION_BY_KO = new Map(STATIONS.map((s) => [s.k.replace(/역$/, ""), s]));
 
+/** Every name the train board may have printed for a station, back to the station. */
+const STATION_AS_SAID = new Map(STATIONS.flatMap((s) => [s.e, romanizeText(s.k.replace(/역$/, ""))].map((n) => [n.toLowerCase(), s] as const)));
+
+const BOARD_LINES: Record<string, [string, string, string]> = {
+  "Gyeongui–Jungang": ["경의중앙선", "京義・中央線", "京义·中央线"],
+  "Airport Railroad (AREX)": ["공항철도", "空港鉄道", "机场铁路"],
+  Gyeongchun: ["경춘선", "京春線", "京春线"],
+  "Suin–Bundang": ["수인분당선", "水仁・盆唐線", "水仁·盆唐线"],
+  Sinbundang: ["신분당선", "新盆唐線", "新盆唐线"],
+  "Ui–Sinseol": ["우이신설선", "牛耳新設線", "牛耳新设线"],
+  Seohae: ["서해선", "西海線", "西海线"],
+  "GTX-A": ["GTX-A", "GTX-A", "GTX-A"],
+  Gyeonggang: ["경강선", "京江線", "京江线"],
+  Sillim: ["신림선", "新林線", "新林线"],
+};
+
+/**
+ * The board of next trains, in our own words. Left to the model, "train now at
+ * Gongdeok" came back in Chinese as "now heading for Gongdeok".
+ */
+export function localTrainBoard(text: string, lang: Lang): string {
+  if (lang === "en" || !/^🚇 \*\*.+ — next trains\*\*/mu.test(text)) return text;
+  const i = lang === "ko" ? 0 : lang === "ja" ? 1 : 2;
+  const at = (en: string): string => {
+    // The heading has it as they said it: "Hongik University".
+    const near = resolveStationFuzzy(en);
+    const s = STATION_AS_SAID.get(en.replace(/ Station$/i, "").toLowerCase()) ?? (near.kind === "exact" ? STATION_BY_KO.get(near.item.ko.replace(/역$/, "")) : undefined);
+    if (!s) return localPlace(en, lang);
+    // The sign at the station itself says 弘大入口, whatever the timetable office calls it.
+    if (s.k === "홍대입구" && lang !== "ko") return "弘大入口";
+    return (lang === "ko" ? s.k : (stationName(s, lang) ?? en).replace(/\s*[(（].*$/, "")).replace(/(?<=.)[역駅站]$/, "");
+  };
+  const stn = ["역", "駅", "站"][i];
+  return text
+    .replace(/^🚇 \*\*(.+) — next trains\*\*/mu, (_a, n: string) => `🚇 **${at(n)}${stn} — ${["다음 열차", "次の電車", "下一班列车"][i]}**`)
+    .replace(/^\*\*→ to (.+?)(?: \(via (.+?)\))?(?: \((express|local)\))?\*\*$/gm, (_a, to: string, via?: string, speed?: string) => {
+      const how = speed === "express" ? ["급행", "急行", "快车"][i] : speed ? ["완행", "各停", "普通车"][i] : "";
+      const by = via ? [` (${at(via)} 방면)`, `（${at(via)}方面）`, `（经${at(via)}）`][i] : "";
+      return `**→ ${[`${at(to)}행`, `${at(to)}行き`, `开往${at(to)}`][i]}${by}${how ? ` · ${how}` : ""}**`;
+    })
+    .replace(/^- (?:Line (\d)|([^:\n]+)): /gm, (all, n?: string, named?: string) => {
+      const line = n ? `${n}${["호선", "号線", "号线"][i]}` : BOARD_LINES[named!]?.[i];
+      return line ? `- ${line}: ` : all;
+    })
+    .replace(/: \*\*(\d+) min\*\*/g, (_a, m: string) => `: **${m}${["분 후", "分後", "分钟后"][i]}**`)
+    .replace(/ · train now at (.+)$/gm, (_a, n: string) => [` · 지금 ${at(n)}역`, ` · 現在${at(n)}駅`, ` · 列车现在在${at(n)}站`][i])
+    .replace("_Tap Refresh on the platform to keep it live._", ["_승강장에서 새로고침을 누르면 최신 정보로 바뀌어요._", "_ホームで「更新」を押すと最新の情報になります。_", "_在站台上点“刷新”即可更新。_"][i])
+    .replace(/_…and (\d+) more direction\(s\)[^_]*_/g, (_a, n: string) => ["_…외 $개 방향. '1호선'처럼 노선을 말하면 그 노선만 보여 드려요._", "_…ほか$方面。「1号線」のように路線を言えば、その路線だけ表示します。_", "_…还有$个方向。说出线路（如“1号线”）就只显示那条线。_"][i].replace("$", n));
+}
+
 /** "Gangnam (강남)" → "江南 (강남)", "Gangnam Station" → "江南駅": as the platform sign has it. */
 export function withLocalStations(text: string, lang: Lang): string {
   if (lang === "en") return text;
+  text = localTrainBoard(text, lang);
   // A Korean reader needs only what the stop's sign says, whatever we made of it in English.
   if (lang === "ko") text = text.replace(/^.*(?:🚏|🔔).*$/gmu, (l) => l.replace(/[A-Z][^()*\n·,가-힣]*? \(([가-힣0-9][^()*\n]*)\)/g, "$1"));
   const out = text.replace(/([A-Z][A-Za-z0-9.'’· -]*?)( Station)? \(([가-힣0-9.·]+)\)/g, (all, en: string, st: string | undefined, ko: string) => {

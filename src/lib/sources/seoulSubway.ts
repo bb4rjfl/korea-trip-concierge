@@ -18,6 +18,8 @@
  * code INFO-200). Confirm fields against a live daytime response; parsers are
  * locked by test/sources.test.ts fixtures.
  */
+import LINES_RAW from "../data/subwayStations.json" with { type: "json" };
+import REGIONAL_RAW from "../data/regionalSubway.json" with { type: "json" };
 import { secondsSaid, stopsSaid } from "./trainBoard.js";
 import { ENV } from "../env.js";
 import { fetchJson } from "../http.js";
@@ -40,13 +42,16 @@ const LINE_LABEL: Record<string, string> = {
   "1007": "Line 7",
   "1008": "Line 8",
   "1009": "Line 9",
+  "1032": "GTX-A",
   "1063": "Gyeongui–Jungang",
   "1065": "Airport Railroad (AREX)",
   "1067": "Gyeongchun",
   "1075": "Suin–Bundang",
   "1077": "Sinbundang",
+  "1081": "Gyeonggang",
   "1092": "Ui–Sinseol",
   "1093": "Seohae",
+  "1094": "Sillim",
 };
 
 /** arvlCd → English status. */
@@ -85,6 +90,9 @@ interface ArrivalResponse {
   realtimeArrivalList?: RawArrival[];
 }
 
+/** "천호(풍납토성)" is Cheonho: the second name is the feed's, not the sign's. An express keeps its mark. */
+const plainName = (s: string): string => s.replace(/응암순환/g, "응암").replace(/\((?!급행|완행)[^()]*\)/g, "").trim();
+
 export function parseArrivals(json: ArrivalResponse): SubwayArrival[] {
   const list = json.realtimeArrivalList;
   if (!Array.isArray(list)) return [];
@@ -96,11 +104,11 @@ export function parseArrivals(json: ArrivalResponse): SubwayArrival[] {
     const sid = String(a.subwayId ?? "");
     return {
       line: LINE_LABEL[sid] ?? (sid ? `Line ${sid}` : "Subway"),
-      destination: (a.bstatnNm ?? "").trim(),
-      towards: (a.trainLineNm ?? "").trim(),
+      destination: plainName(a.bstatnNm ?? ""),
+      towards: plainName(a.trainLineNm ?? ""),
       etaMinutes: secs > 0 ? Math.round(secs / 60) : undefined,
       status: away ? `${away} ${away === 1 ? "stop" : "stops"} away` : (ARVL_STATUS[String(a.arvlCd ?? "")] ?? "en route"),
-      currentLocation: a.arvlMsg3?.trim() || undefined,
+      currentLocation: plainName(a.arvlMsg3 ?? "") || undefined,
     };
   });
 }
@@ -130,11 +138,53 @@ export function parseStationIds(json: ArrivalResponse): StationLineId[] {
 // One raw fetch per station, shared by arrivals + id extraction (cached ~10s).
 const rawCache = new TtlCache<ArrivalResponse>(10_000);
 
+/**
+ * The live feed's own names, where they are not the station's: asked for "천호"
+ * it answers that there is no such station. Seoul Station is two entries, and
+ * so is Sinchon with its other line across the road.
+ */
+const FEED_NAMES: Record<string, string[]> = {
+  서울: ["서울", "서울역"],
+  올림픽공원: ["올림픽공원", "올림픽공원(한국체대)"],
+  군자: ["군자(능동)"],
+  상도: ["상도(중앙대앞)"],
+  신정: ["신정(은행정)"],
+  광나루: ["광나루(장신대)"],
+  천호: ["천호(풍납토성)"],
+  증산: ["증산(명지대앞)"],
+  상월곡: ["상월곡(한국과학기술연구원)"],
+  숭실대입구: ["숭실대입구(살피재)"],
+  아차산: ["아차산(어린이대공원후문)"],
+  남한산성입구: ["남한산성입구(성남법원,검찰청)"],
+  월곡: ["월곡(동덕여대)"],
+  대흥: ["대흥(서강대앞)"],
+  새절: ["새절(신사)"],
+  화랑대: ["화랑대(서울여대입구)"],
+  총신대입구: ["총신대입구(이수)"],
+  이수: ["총신대입구(이수)"],
+  오목교: ["오목교(목동운동장앞)"],
+  공릉: ["공릉(서울산업대입구)"],
+  어린이대공원: ["어린이대공원(세종대)"],
+  "4.19민주묘지": ["4.19 민주묘지"],
+  월드컵경기장: ["월드컵경기장(성산)"],
+  안암: ["안암(고대병원앞)"],
+  몽촌토성: ["몽촌토성(평화의문)"],
+  쌍용: ["쌍용(나사렛대)"],
+  응암: ["응암순환(상선)", "응암"],
+  굽은다리: ["굽은다리(강동구민회관앞)"],
+  화전: ["한국항공대"],
+  세종대왕릉: ["세종왕릉"],
+};
+export const feedNames = (stationKo: string): string[] => FEED_NAMES[stationKo.replace(/역$/, "")] ?? [stationKo];
+
 function fetchStation(stationKo: string): Promise<ArrivalResponse> {
   return rawCache.getOrLoad(`raw:${stationKo}`, async () => {
-    // 0/20: busy interchanges (e.g. 홍대입구) return ~14 arrivals across lines.
-    const url = `${BASE}/${ENV.SUBWAY_API_KEY}/json/realtimeStationArrival/0/20/${encodeURIComponent(stationKo)}`;
-    return fetchJson<ArrivalResponse>(url);
+    // 0/40: Seoul Station alone has more than twenty trains on their way.
+    const parts = await Promise.all(
+      feedNames(stationKo).map((n) => fetchJson<ArrivalResponse>(`${BASE}/${ENV.SUBWAY_API_KEY}/json/realtimeStationArrival/0/40/${encodeURIComponent(n)}`)),
+    );
+    if (parts.length === 1) return parts[0];
+    return { errorMessage: parts[0].errorMessage, realtimeArrivalList: parts.flatMap((p) => p.realtimeArrivalList ?? []) };
   });
 }
 
@@ -272,4 +322,24 @@ export async function getLinePositions(lineKo: string): Promise<TrainPosition[]>
     const json = await fetchJson<PositionResponse>(url);
     return parsePositions(json);
   });
+}
+
+/** Lines that run no live feed at all (Incheon 1 and 2, Gimpo, Yongin, Uijeongbu). */
+const NO_FEED = /^(?:인천선|인천2호선|김포도시철도|용인경전철|의정부경전철)$/;
+
+/** "Seomyeon" → "Busan": a station on the subway of a city outside the capital. */
+export function regionalCityOf(name: string): string | undefined {
+  const plain = (n: string): string => n.toLowerCase().replace(/\s*station$|역$/, "").replace(/[\s-]/g, "");
+  const want = plain(name);
+  for (const [city, net] of Object.entries(REGIONAL_RAW as Record<string, { stations: { k: string; e: string }[] }>)) {
+    if (net.stations?.some((s) => plain(s.k) === want || plain(s.e) === want)) return city[0].toUpperCase() + city.slice(1);
+  }
+  return undefined;
+}
+
+/** True for a station whose every line is one of those: there the feed is silent, not the platform. */
+export function offTheFeed(stationKo: string): boolean {
+  const k = stationKo.replace(/역$/, "");
+  const lines = (LINES_RAW as { k: string; l: string }[]).filter((s) => s.k.replace(/역$/, "") === k).map((s) => s.l);
+  return lines.length > 0 && lines.every((l) => NO_FEED.test(l));
 }

@@ -1017,7 +1017,9 @@ ${partial.reply ?? ""}`.trim(),
         for (const m of [...body.matchAll(/\[\[card (\d+)\]\]/g)]) {
           const card = got.lookups[Number(m[1]) - 1];
           main ??= card;
-          const shown = await localizeAnswer(toLocal(card.body, lang), [], lang, hant);
+          // Under our own opening line, 'Places for "solo Korean BBQ Hongdae 1 person"' is only what we typed into the search.
+          const under = body.slice(0, m.index).trim() ? card.body.replace(/^🔎 \*\*Places for\*\* _"[^\n]*\n+/u, "") : card.body;
+          const shown = await localizeAnswer(toLocal(under, lang), [], lang, hant);
           body = body.replace(m[0], () => `\n${shown.body}\n`);
         }
         body = body.replace(/\n{3,}/g, "\n\n").trim();

@@ -15,7 +15,7 @@
  * The Korean stays alongside, because it is what is written over the door.
  */
 
-import { romanizeHangul } from "../../../../src/lib/romanize.js";
+import { romanizeHangul } from "../../../../src/lib/hangul.js";
 
 /** Chains, as their own signs spell them in English. Longest first where one contains another. */
 const CHAINS: [RegExp, string][] = [

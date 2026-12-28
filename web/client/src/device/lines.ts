@@ -75,6 +75,7 @@ const BOARD_LINE: Record<string, string> = {
   "1081": "경강선",
   "1092": "우이신설경전철",
   "1093": "서해선",
+  "1094": "신림선",
 };
 
 export function boardLine(subwayId: string): string | undefined {

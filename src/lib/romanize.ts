@@ -7,7 +7,9 @@
  * drives both directions: EN/alias→KO (input resolution) and KO→EN (display).
  */
 
+import SIGNS_RAW from "./data/stationCoords.json" with { type: "json" };
 import { resolveName, type Resolution } from "./fuzzy.js";
+import { romanizeHangul } from "./hangul.js";
 
 export interface StationPair {
   ko: string;
@@ -199,6 +201,25 @@ for (const s of STATIONS) {
   for (const a of s.aliases ?? []) INPUT_TO_KO.set(a.toLowerCase(), s.ko);
 }
 
+/**
+ * Every station in the capital area by the names on its own sign. The list above
+ * has the ones visitors use most, with their nicknames; for the other half of
+ * the network "Mangwon Station" used to be answered with trains at Yangwon.
+ */
+const bareName = (n: string): string => n.toLowerCase().replace(/[`’]/g, "'").replace(/\s+/g, " ").trim().replace(/\s*station$|[역駅站]$/, "").trim();
+const ON_THE_SIGN = new Map<string, string>();
+const SIGN_TO_PAIR = new Map<string, StationPair>();
+const EVERY_STATION: StationPair[] = [...STATIONS];
+for (const s of SIGNS_RAW as { k: string; e: string; j?: string; z?: string }[]) {
+  const ko = s.k.replace(/역$/, "");
+  const en = s.e.replace(/`/g, "'").replace(/ {2,}/g, " & ").replace(/^[a-z]/, (c) => c.toUpperCase());
+  if (/^[A-Z]/.test(en)) ON_THE_SIGN.set(ko, en);
+  const pair = STATIONS.find((p) => p.ko.replace(/역$/, "") === ko) ?? { ko, en };
+  // 석남 and 성남 are both "Seongnam"; the city is the one people mean.
+  for (const n of [...(ko === "석남" ? [] : [en, s.e]), s.j ?? "", s.z ?? ""]) if (n && !SIGN_TO_PAIR.has(bareName(n))) SIGN_TO_PAIR.set(bareName(n), pair);
+  if (!STATIONS.includes(pair)) EVERY_STATION.push(pair);
+}
+
 // Longest Korean names first, so "을지로3가" wins over "을지로" during replace.
 const KO_NAMES_BY_LEN = [...KO_TO_EN.keys()].sort((a, b) => b.length - a.length);
 
@@ -216,8 +237,8 @@ export function resolveStationFuzzy(input: string): Resolution<StationPair> {
   if (!raw) return { kind: "none" };
   // Korean input → use as the API name directly (unknown Korean passes through).
   if (/[가-힣]/.test(raw)) {
-    const ko = raw.replace(/역$/u, "");
-    return { kind: "exact", item: STATIONS.find((s) => s.ko === ko) ?? { ko, en: ko } };
+    const ko = raw.replace(/\s*station$/i, "").replace(/역$/u, "");
+    return { kind: "exact", item: STATIONS.find((s) => s.ko === ko) ?? { ko, en: ON_THE_SIGN.get(ko) ?? ko } };
   }
   // Exact English/alias hit (collapse repeated spaces first).
   const exactKo = INPUT_TO_KO.get(raw.toLowerCase().replace(/\s+/g, " "));
@@ -225,8 +246,14 @@ export function resolveStationFuzzy(input: string): Resolution<StationPair> {
     const f = STATIONS.find((s) => s.ko === exactKo);
     if (f) return { kind: "exact", item: f };
   }
+  const sign = SIGN_TO_PAIR.get(bareName(raw));
+  if (sign) return { kind: "exact", item: sign };
   // Fuzzy fallback (typos, spacing, partial names).
-  return resolveName(raw, STATIONS, stationKeys, { exact: 0.85, suggest: 0.6, maxSuggest: 3 });
+  const known = resolveName(raw, STATIONS, stationKeys, { exact: 0.85, suggest: 0.6, maxSuggest: 3 });
+  // "Jeonju" is a city, not a slip of the finger for Eonju: a typo keeps its first letter.
+  if (known.kind === "exact" && stationKeys(known.item).some((k) => k[0].toLowerCase() === raw[0].toLowerCase())) return known;
+  // Among all six hundred something always looks close, so there it only asks.
+  return resolveName(raw, EVERY_STATION, stationKeys, { exact: 1.01, suggest: 0.6, maxSuggest: 3 });
 }
 
 /** Resolve user input (English, alias, Korean, or a close typo) to the Korean
@@ -236,53 +263,18 @@ export function resolveStationKo(input: string): string | undefined {
   return r.kind === "exact" ? r.item.ko : undefined;
 }
 
-// ── General Hangul → Latin transliteration (Revised Romanization, simplified;
-// no cross-syllable liaison). Covers ANY Korean text — restaurant names,
-// addresses, residual station names — so we never show raw Hangul. ─────────────
-const RR_CHO = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"];
-const RR_JUNG = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"];
-const RR_JONG = ["", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t"];
+export { romanizeHangul };
 
-/**
- * Transliterate Korean to readable Latin. Each Hangul "run" is capitalized at its
- * start (so "near 충정로" → "near Chungjeongro", not "Near ..."); non-Hangul passes
- * through unchanged. Phonetic, not a translation — names become pronounceable.
- */
-export function romanizeHangul(text: string): string {
-  let out = "";
-  let runStart = true; // capitalize the first romanized letter of each Hangul run
-  for (const ch of text ?? "") {
-    const code = ch.codePointAt(0)!;
-    if (code >= 0xac00 && code <= 0xd7a3) {
-      const s = code - 0xac00;
-      let r = RR_CHO[Math.floor(s / 588)] + RR_JUNG[Math.floor((s % 588) / 28)] + RR_JONG[s % 28];
-      if (runStart && r) {
-        r = r[0].toUpperCase() + r.slice(1);
-        runStart = false;
-      }
-      out += r;
-    } else {
-      out += ch;
-      runStart = true;
-    }
-  }
-  // Y5: addresses transliterate to run-together strings ("Wausanro35Gil") — the
-  // one string a visitor pastes into Maps. Space the embedded numbers and hyphenate
-  // the number+suffix units so it's legible ("Wausanro 35-gil"). Only split at
-  // lowercase→digit and digit→Uppercase boundaries so pre-romanized English like
-  // "T2" / "B1" is left intact.
-  return out
-    .replace(/([a-z])(\d)/g, "$1 $2")
-    .replace(/(\d)([A-Z])/g, "$1 $2")
-    .replace(/\b(\d+) (Gil|Ga|Ro)\b/g, (_m, n: string, suf: string) => `${n}-${suf.toLowerCase()}`)
-    .replace(/\s{2,}/g, " ");
-}
+const signOf = (ko: string): string | undefined => KO_TO_EN.get(ko) ?? ON_THE_SIGN.get(ko);
 
 /** Romanize a single Korean station name. Falls back to the original Korean. */
+/** Whether the capital has a station of this name (Korean, with or without 역). */
+export const inTheCapital = (ko: string): boolean => KO_TO_EN.has(ko.replace(/역$/, "")) || ON_THE_SIGN.has(ko.replace(/역$/, ""));
+
 export function romanizeStation(ko: string): string {
   const trimmed = (ko ?? "").trim();
   const name = trimmed.replace(/역$/, ""); // station names from the API omit 역
-  return KO_TO_EN.get(name) ?? romanizeHangul(name); // official name, else transliterate
+  return signOf(name) ?? romanizeHangul(name); // official name, else transliterate
 }
 
 /** Subway/rail line names → English (order matters: longest/most specific first). */
@@ -311,6 +303,8 @@ const LINE_PATTERNS: [RegExp, string][] = [
 /** Replace known Korean station + line names inside free text with English. */
 export function romanizeText(text: string): string {
   let out = text ?? "";
+  const whole = signOf(out.trim());
+  if (whole) return whole;
   for (const ko of KO_NAMES_BY_LEN) {
     if (out.includes(ko)) out = out.split(ko).join(KO_TO_EN.get(ko)!);
   }

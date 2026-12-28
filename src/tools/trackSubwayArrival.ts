@@ -4,13 +4,15 @@ import { ok, fail, notConnected } from "../lib/responses.js";
 import { hasKey } from "../lib/env.js";
 import {
   getStationArrivals,
+  offTheFeed,
+  regionalCityOf,
   getLinePositions,
   stopsBetween,
   resolveLineName,
   type SubwayArrival,
   type TrainPosition,
 } from "../lib/sources/seoulSubway.js";
-import { formatSubwayDirection, romanizeText, resolveStationFuzzy, type StationPair } from "../lib/romanize.js";
+import { inTheCapital, formatSubwayDirection, romanizeText, resolveStationFuzzy, type StationPair } from "../lib/romanize.js";
 import type { Choice } from "../lib/footer.js";
 import type { ToolDef } from "./types.js";
 
@@ -106,7 +108,7 @@ function render(station: string, arrivals: SubwayArrival[]): string {
     const dir = formatSubwayDirection(arr[0].towards || arr[0].destination).replace(/^to (.+?) \(via \1\)$/, "to $1");
     lines.push(`**→ ${dir}**`);
     for (const a of arr) {
-      const eta = a.etaMinutes != null ? `**${a.etaMinutes} min**` : `_${a.status}_`;
+      const eta = a.etaMinutes ? `**${a.etaMinutes} min**` : `_${a.etaMinutes === 0 ? "approaching" : a.status}_`;
       // Where the train is now, said as such. "· near Euljiro 1-ga" under a
       // heading reading "to Euljiro 1-ga" reads as a claim about the
       // destination being close by, which is the opposite of what it means —
@@ -176,7 +178,7 @@ function renderJourney(
   if (onLine.length) {
     lines.push("", `**Next trains from ${fromLabel}:**`);
     for (const a of onLine) {
-      const eta = a.etaMinutes != null ? `**${a.etaMinutes} min**` : `_${a.status}_`;
+      const eta = a.etaMinutes ? `**${a.etaMinutes} min**` : `_${a.etaMinutes === 0 ? "approaching" : a.status}_`;
       const dir = a.towards ? ` · ${formatSubwayDirection(a.towards)}` : "";
       lines.push(`- ${eta}${dir}`);
     }
@@ -352,6 +354,14 @@ export const trackSubwayArrival: ToolDef = {
     }
 
     const res = resolveStationFuzzy(station);
+    const city = res.kind === "exact" && inTheCapital(res.item.ko) ? undefined : regionalCityOf(station);
+    if (city) {
+      return fail(
+        `No live train times for ${station}`,
+        `${city}'s subway does not publish live positions — only the Seoul area's does. The screen on the platform has the next train, and I can still **plan a route** from here.`,
+        RETRY,
+      );
+    }
     if (res.kind === "none") {
       return fail(
         `I don't recognize the station "${station}" yet`,
@@ -370,10 +380,17 @@ export const trackSubwayArrival: ToolDef = {
     try {
       const arrivals = await getStationArrivals(stationKo);
       if (arrivals.length === 0) {
+        if (offTheFeed(stationKo)) {
+          return fail(
+            `No live train times for ${station}`,
+            "Its line does not publish live positions (Incheon Lines 1 and 2, the Gimpo Goldline, the Yongin EverLine and the Uijeongbu line). The screen on the platform has the next train, and I can still **plan a route** from here.",
+            RETRY,
+          );
+        }
         const n = nothingRunning(`at ${station}`);
         return fail(n.title, n.detail, n.choices);
       }
-      return ok(render(station, arrivals), CHOICES);
+      return ok(render(/[가-힣]/.test(station) ? romanizeText(stationKo) : station, arrivals), CHOICES);
     } catch {
       return fail(
         "Couldn't reach the live subway service",

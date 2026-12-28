@@ -183,3 +183,30 @@ describe("a course in the reader's language", () => {
     }
   });
 });
+
+describe("the board of next trains", () => {
+  it("says where the train is, not where it is going, with every name in the reader's language", async () => {
+    const { withLocalStations } = await import("../web/server/chipText.js");
+    const { localizeLabels } = await import("../web/server/labels.js");
+    const board = [
+      "🚇 **Hongik University — next trains**", "",
+      "**→ to Munsan (via Gajwa)**", "- Gyeongui–Jungang: _7 stops away_ · train now at Hannam", "",
+      "**→ to Seongsu (via Hapjeong) (express)**", "- Line 2: **3 min** · train now at Ewha Womans Univ.",
+    ].join("\n");
+    const zh = localizeLabels(withLocalStations(board, "zh"), "zh");
+    expect(zh).toContain("列车现在在");
+    expect(zh).toContain("2号线: **3分钟后**");
+    const ko = localizeLabels(withLocalStations(board, "ko"), "ko");
+    expect(ko).toContain("**→ 문산행 (가좌 방면)**");
+    expect(ko).toContain("- 경의중앙선: _7정거장 전_ · 지금 한남역");
+    for (const [lang, out] of [["zh", zh], ["ko", ko], ["ja", localizeLabels(withLocalStations(board, "ja"), "ja")]]) expect(out, lang).not.toMatch(/[A-Za-z]{3}/);
+    expect(withLocalStations(board, "en")).toBe(board);
+  });
+
+  it("names a station as its sign does", async () => {
+    const { romanizeText } = await import("../src/lib/romanize.js");
+    expect(romanizeText("가산디지털단지")).toBe("Gasan Digital Complex");
+    expect(romanizeText("고려대")).toBe("Korea Univ.");
+    expect(romanizeText("강남")).toBe("Gangnam");
+  });
+});
