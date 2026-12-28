@@ -371,7 +371,8 @@ async function localizeAnswer(
   // Our own buttons come from the table; a tool's hand-written Korean next; only
   // what neither covers is translated.
   const known = chips.map((c) => chipText(c.cmdEn, lang) ?? (lang === "ko" ? c.cmdKo : undefined));
-  const base = chips.map((c, i) => (known[i] ? { ...c, cmdEn: known[i]! } : c));
+  // The Korean screen reads cmdKo first, which for a tool's button is "Seoul 가이드".
+  const base = chips.map((c, i) => (known[i] ? { ...c, cmdEn: known[i]!, ...(lang === "ko" ? { cmdKo: known[i] } : {}) } : c));
   const needsLabel = base.map((c, i) => ({ c, i })).filter(({ i }) => !known[i] && !chips[i].locate);
 
   if (!llmEnabled() || needsLabel.length === 0) {
@@ -1392,7 +1393,10 @@ ${partial.reply ?? ""}`.trim(),
       // translated version when it lands.
       const named = localizeLabels(toLocal(body, lang), lang);
       const draftBody = hant ? toTraditional(named) : named;
-      const draftChips = chips.map((c) => ({ ...c, cmdEn: chipText(c.cmdEn, lang) ?? (lang === "ko" ? c.cmdKo : undefined) ?? c.cmdEn }));
+      const draftChips = chips.map((c) => {
+        const own = chipText(c.cmdEn, lang);
+        return { ...c, cmdEn: own ?? (lang === "ko" ? c.cmdKo : undefined) ?? c.cmdEn, ...(own && lang === "ko" ? { cmdKo: own } : {}) };
+      });
       onDraft?.({ toolMarkdown: draftBody, chips: draftChips });
     }
     // Translation and photo lookup run concurrently — photos ride inside the
