@@ -494,6 +494,18 @@ describe("Seoul subway", () => {
     expect(arrivals[1].status).toBe("arrived");
   });
 
+  it("parseArrivals leaves out a train that has gone, and says how far off the others are", () => {
+    const row = { subwayId: "1063", trainLineNm: "문산행 - 가좌방면", bstatnNm: "문산", barvlDt: "0" };
+    const got = parseArrivals({
+      realtimeArrivalList: [
+        { ...row, arvlCd: "2", arvlMsg2: "홍대입구 출발", arvlMsg3: "홍대입구" },
+        { ...row, arvlCd: "99", arvlMsg2: "[5]번째 전역 (응봉)", arvlMsg3: "응봉" },
+        { ...row, arvlCd: "99", arvlMsg2: "3분 후 (가좌)", arvlMsg3: "가좌" },
+      ],
+    });
+    expect(got.map((a) => a.etaMinutes ?? a.status)).toEqual(["5 stops away", 3]);
+  });
+
   it("parseArrivals returns [] when no list", () => {
     expect(parseArrivals({ errorMessage: { code: "INFO-200" } })).toEqual([]);
     expect(parseArrivals({})).toEqual([]);

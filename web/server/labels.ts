@@ -305,6 +305,12 @@ const PHRASES: [RegExp, Record<Target, string>][] = [
   [/_🧭 Every stop is within \*\*([\d.]+ km)\*\* of the others — the whole day is walkable(, no climbs)?\._/g, { ko: "_🧭 모든 장소가 서로 **$1** 안에 있어 하루 종일 걸어 다닐 수 있어요._", ja: "_🧭 すべての場所が互いに**$1**以内にあり、一日歩いて回れます。_", zh: "_🧭 所有地点彼此都在**$1**以内，全天可步行。_" }],
   [/^🌅 Morning/gm, { ko: "🌅 오전", ja: "🌅 午前", zh: "🌅 上午" }],
   [/^🍜 Lunch \/ market/gim, { ko: "🍜 점심 / 시장", ja: "🍜 昼食 / 市場", zh: "🍜 午餐 / 市场" }],
+  // The train board.
+  [/_(\d+) stops? away_/g, { ko: "_$1정거장 전_", ja: "_$1駅前_", zh: "_还有$1站_" }],
+  [/: _approaching_/g, { ko: ": _곧 도착_", ja: ": _まもなく到着_", zh: ": _即将到站_" }],
+  [/: _arrived_/g, { ko: ": _지금 승강장에 있음_", ja: ": _ホームに到着_", zh: ": _已到站_" }],
+  [/: _departed previous stop_/g, { ko: ": _전 역 출발_", ja: ": _前の駅を出発_", zh: ": _已从上一站发车_" }],
+  [/: _(?:approaching|arrived) previous stop_/g, { ko: ": _전 역 도착_", ja: ": _前の駅に到着_", zh: ": _到达上一站_" }],
   // The same hours of the day under other pictures: "👘 Then", "☕ Afternoon", "🏺 Evening".
   [/^(\p{Extended_Pictographic}\uFE0F?) Then$/gmu, { ko: "$1 이어서", ja: "$1 続いて", zh: "$1 接着" }],
   [/^(\p{Extended_Pictographic}\uFE0F?) Afternoon$/gmu, { ko: "$1 오후", ja: "$1 午後", zh: "$1 下午" }],
@@ -313,7 +319,7 @@ const PHRASES: [RegExp, Record<Target, string>][] = [
   [/^(\p{Extended_Pictographic}\uFE0F?) Lunch$/gmu, { ko: "$1 점심", ja: "$1 昼食", zh: "$1 午餐" }],
   [/^(\p{Extended_Pictographic}\uFE0F?) Eat$/gmu, { ko: "$1 식사", ja: "$1 食事", zh: "$1 用餐" }],
   [/^(\p{Extended_Pictographic}\uFE0F?) Photo$/gmu, { ko: "$1 사진", ja: "$1 写真", zh: "$1 拍照" }],
-  [/\b(?:Subway )?Line (\d)(?= [^\n]*(?:\bExit|출구|出口))/g, { ko: "지하철 $1호선", ja: "地下鉄$1号線", zh: "地铁$1号线" }],
+  [/(?:\bSubway |지하철 |地下鉄 ?|地铁 ?)?\bLine (\d)(?= [^\n]*(?:\bExit|출구|出口))/g, { ko: "지하철 $1호선", ja: "地下鉄$1号線", zh: "地铁$1号线" }],
   [/^☀️ Afternoon/gm, { ko: "☀️ 오후", ja: "☀️ 午後", zh: "☀️ 下午" }],
   [/^🌃 Evening/gm, { ko: "🌃 저녁", ja: "🌃 夜", zh: "🌃 晚上" }],
   [/↔ _or:_/g, { ko: "↔ _또는:_", ja: "↔ _または:_", zh: "↔ _或:_" }],

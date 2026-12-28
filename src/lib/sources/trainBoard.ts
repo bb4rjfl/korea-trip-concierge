@@ -49,14 +49,14 @@ interface AllResponse {
 }
 
 /** "1분 20초 후 (광나루)" → 80; "3분 후" → 180. */
-function secondsSaid(msg: string): number {
+export function secondsSaid(msg: string): number {
   const m = /(?:(\d+)\s*분)?\s*(?:(\d+)\s*초)?\s*후/.exec(msg);
   if (!m || (!m[1] && !m[2])) return 0;
   return Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0);
 }
 
 /** "[5]번째 전역 (창동)" → 5. */
-function stopsSaid(msg: string): number {
+export function stopsSaid(msg: string): number {
   const m = /\[(\d+)\]번째\s*전역/.exec(msg);
   return m ? Number(m[1]) : 0;
 }

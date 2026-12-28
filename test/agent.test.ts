@@ -178,6 +178,7 @@ describe("a course in the reader's language", () => {
     const { localizeLabels } = await import("../web/server/labels.js");
     for (const lang of ["ko", "ja", "zh"] as const) {
       const out = localizeLabels("👘 Then\n☕ Afternoon\n🏺 Evening\n🍜 Eat\n📸 Photo\n🌅 Morning\n🚇 _Subway Line 3 Anguk Station Exit 3, 364m_", lang);
+      expect(localizeLabels("🚇 _地铁 Line 3 安国站 出口 3_", lang), lang).not.toMatch(/地铁 地|Line/);
       expect(out, lang).not.toMatch(/Then|Afternoon|Evening|Eat|Photo|Morning|Line/);
     }
   });

@@ -18,6 +18,7 @@
  * code INFO-200). Confirm fields against a live daytime response; parsers are
  * locked by test/sources.test.ts fixtures.
  */
+import { secondsSaid, stopsSaid } from "./trainBoard.js";
 import { ENV } from "../env.js";
 import { fetchJson } from "../http.js";
 import { TtlCache } from "../cache.js";
@@ -87,15 +88,18 @@ interface ArrivalResponse {
 export function parseArrivals(json: ArrivalResponse): SubwayArrival[] {
   const list = json.realtimeArrivalList;
   if (!Array.isArray(list)) return [];
-  return list.map((a) => {
-    const secs = Number(a.barvlDt ?? 0);
+  // A train that has left this platform is not a next train.
+  return list.filter((a) => String(a.arvlCd ?? "") !== "2").map((a) => {
+    const said = a.arvlMsg2 ?? "";
+    const secs = Number(a.barvlDt ?? 0) || secondsSaid(said);
+    const away = stopsSaid(said);
     const sid = String(a.subwayId ?? "");
     return {
       line: LINE_LABEL[sid] ?? (sid ? `Line ${sid}` : "Subway"),
       destination: (a.bstatnNm ?? "").trim(),
       towards: (a.trainLineNm ?? "").trim(),
       etaMinutes: secs > 0 ? Math.round(secs / 60) : undefined,
-      status: ARVL_STATUS[String(a.arvlCd ?? "")] ?? "en route",
+      status: away ? `${away} ${away === 1 ? "stop" : "stops"} away` : (ARVL_STATUS[String(a.arvlCd ?? "")] ?? "en route"),
       currentLocation: a.arvlMsg3?.trim() || undefined,
     };
   });
