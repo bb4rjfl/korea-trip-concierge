@@ -14,7 +14,7 @@
  * by test/sources.test.ts fixtures so any drift surfaces immediately.
  */
 import { ENV } from "../env.js";
-import { fetchJson } from "../http.js";
+import { portalJson } from "./dataGoKr.js";
 import { TtlCache } from "../cache.js";
 import { romanizeHangul } from "../romanize.js";
 
@@ -83,7 +83,11 @@ export interface Place {
   contentTypeId?: string;
 }
 
-const cache = new TtlCache<Place[]>(5 * 60_000); // tourism data is fairly static
+/** A refused or failed request is an error here, never an empty list to be remembered. */
+const tour = async <T>(url: string): Promise<T> => (await portalJson(url, 2500, 2)) as T;
+
+const A_DAY = 24 * 60 * 60_000;
+const cache = new TtlCache<Place[]>(5 * 60_000, A_DAY); // tourism data is fairly static
 
 /** Raw EngService2 item shape (subset we use). */
 interface RawItem {
@@ -228,7 +232,7 @@ export async function searchPlaces(opts: SearchOptions): Promise<Place[]> {
   if (ctype) params.contentTypeId = String(ctype);
 
   const places = await cache.getOrLoad(key, async () => {
-    const json = await fetchJson<TourApiResponse>(buildUrl("searchKeyword2", params, lang));
+    const json = await tour<TourApiResponse>(buildUrl("searchKeyword2", params, lang));
     return parsePlaces(json, lang);
   });
   const ranked = rankPlaces(places, opts.keyword);
@@ -266,7 +270,7 @@ export async function searchPlacesNearby(opts: NearbyOptions): Promise<Place[]> 
   if (ctype) params.contentTypeId = String(ctype);
 
   const places = await cache.getOrLoad(key, async () => {
-    const json = await fetchJson<TourApiResponse>(buildUrl("locationBasedList2", params, lang));
+    const json = await tour<TourApiResponse>(buildUrl("locationBasedList2", params, lang));
     return parsePlaces(json, lang);
   });
   return typeof opts.limit === "number" ? places.slice(0, opts.limit) : places;
@@ -327,7 +331,7 @@ function firstField(raw: Record<string, unknown>, fields: string[]): string | un
   return undefined;
 }
 
-const introCache = new TtlCache<PlaceIntro>(30 * 60_000);
+const introCache = new TtlCache<PlaceIntro>(30 * 60_000, A_DAY);
 
 /** detailIntro2 — opening hours / closed days for a known content id. */
 export async function getPlaceIntro(
@@ -337,7 +341,7 @@ export async function getPlaceIntro(
 ): Promise<PlaceIntro> {
   return introCache.getOrLoad(`intro:${language}:${contentId}`, async () => {
     const url = buildUrl("detailIntro2", { contentId, contentTypeId }, language);
-    const json = await fetchJson<{ response?: { body?: { items?: { item?: unknown } | "" } } }>(url);
+    const json = await tour<{ response?: { body?: { items?: { item?: unknown } | "" } } }>(url);
     const itemsNode = json.response?.body?.items; // "" when empty (falsy)
     const item = itemsNode ? (itemsNode as { item?: unknown }).item : undefined;
     const raw = (Array.isArray(item) ? item[0] : item) as Record<string, unknown> | undefined;
@@ -364,7 +368,7 @@ export interface PlaceDetail {
   lng?: number;
 }
 
-const detailCache = new TtlCache<PlaceDetail | undefined>(30 * 60_000);
+const detailCache = new TtlCache<PlaceDetail | undefined>(30 * 60_000, A_DAY);
 
 /** TourAPI text carries HTML — line breaks, links, entities. */
 function plain(s?: string): string | undefined {
@@ -395,7 +399,7 @@ function firstSentences(text: string | undefined, max = 420): string | undefined
  */
 export async function getPlaceDetail(contentId: string, language: Lang, contentTypeId?: string): Promise<PlaceDetail | undefined> {
   return detailCache.getOrLoad(`detail:${language}:${contentId}`, async () => {
-    const json = await fetchJson<{ response?: { body?: { items?: { item?: unknown } | "" } } }>(
+    const json = await tour<{ response?: { body?: { items?: { item?: unknown } | "" } } }>(
       buildUrl("detailCommon2", { contentId }, language),
     );
     const node = json.response?.body?.items;
@@ -427,7 +431,7 @@ export interface Festival extends Place {
   endDate: string;
 }
 
-const festivalCache = new TtlCache<Festival[]>(60 * 60_000); // dates move slowly
+const festivalCache = new TtlCache<Festival[]>(60 * 60_000, 7 * A_DAY); // dates move slowly
 
 /**
  * Festivals and events running around a given date.
@@ -451,45 +455,37 @@ export async function searchFestivals(opts: {
   const lang = opts.language ?? "en";
   const limit = opts.limit ?? 6;
   // Look back a month so events already under way are included, not just ones
-  // that start today — most festivals a visitor can attend are mid-run.
-  const lookback = shiftYmd(opts.from, -35);
-  return festivalCache.getOrLoad(`fest:${lang}:${opts.from}:${opts.to ?? ""}`, async () => {
-    const url = buildUrl(
-      "searchFestival2",
-      { eventStartDate: lookback, numOfRows: "60", arrange: "A" },
-      lang,
-    );
-    const json = await fetchJson<TourApiResponse>(url);
+  // that start today — most festivals a visitor can attend are mid-run. From the
+  // first of that month, so one list serves every date in this one.
+  const since = `${shiftYmd(opts.from, -35).slice(0, 6)}01`;
+  const all = await festivalCache.getOrLoad(`fest:${lang}:${since}`, async () => {
+    const json = await tour<TourApiResponse>(buildUrl("searchFestival2", { eventStartDate: since, numOfRows: "400", arrange: "A" }, lang));
     const places = parsePlaces(json, lang);
     const raw = json.response?.body?.items;
     const rawArr = !raw || !raw.item ? [] : Array.isArray(raw.item) ? raw.item : [raw.item];
-    return places
-      .map((place, i) => {
-        const it = rawArr[i] as (RawItem & { eventstartdate?: string; eventenddate?: string }) | undefined;
-        return {
-          ...place,
-          startDate: String(it?.eventstartdate ?? ""),
-          endDate: String(it?.eventenddate ?? ""),
-        };
-      })
-      .filter((f) => f.endDate >= opts.from && f.startDate <= (opts.to ?? shiftYmd(opts.from, 60)))
-      // A twelve-month "Saturday performance" programme is technically an event
-      // running today, and it is not what someone means by "what's on while I'm
-      // here". Short, dated festivals lead; standing programmes fill the tail.
-      .sort((a, b) => {
-        const span = (f: Festival): number => Math.max(0, daysBetween(f.startDate, f.endDate));
-        const isFestival = (f: Festival): number => (span(f) <= 45 ? 0 : 1);
-        // Asked about a month: what runs through it before what ends on its third day.
-        const days = (f: Festival): number =>
-          opts.to ? daysBetween(f.startDate > opts.from ? f.startDate : opts.from, f.endDate < opts.to ? f.endDate : opts.to) : 0;
-        return isFestival(a) - isFestival(b) || days(b) - days(a) || a.startDate.localeCompare(b.startDate);
-      })
-      .slice(0, limit);
+    return places.map((place, i) => {
+      const it = rawArr[i] as (RawItem & { eventstartdate?: string; eventenddate?: string }) | undefined;
+      return { ...place, startDate: String(it?.eventstartdate ?? ""), endDate: String(it?.eventenddate ?? "") };
+    });
   });
+  return all
+    .filter((f) => f.endDate >= opts.from && f.startDate <= (opts.to ?? shiftYmd(opts.from, 60)))
+    // A twelve-month "Saturday performance" programme is technically an event
+    // running today, and it is not what someone means by "what's on while I'm
+    // here". Short, dated festivals lead; standing programmes fill the tail.
+    .sort((a, b) => {
+      const span = (f: Festival): number => Math.max(0, daysBetween(f.startDate, f.endDate));
+      const isFestival = (f: Festival): number => (span(f) <= 45 ? 0 : 1);
+      // Asked about a month: what runs through it before what ends on its third day.
+      const days = (f: Festival): number =>
+        opts.to ? daysBetween(f.startDate > opts.from ? f.startDate : opts.from, f.endDate < opts.to ? f.endDate : opts.to) : 0;
+      return isFestival(a) - isFestival(b) || days(b) - days(a) || a.startDate.localeCompare(b.startDate);
+    })
+    .slice(0, limit);
 }
 
 /** YYYYMMDD arithmetic in whole days, kept local to avoid a date library. */
-function shiftYmd(ymd: string, days: number): string {
+export function shiftYmd(ymd: string, days: number): string {
   const y = Number(ymd.slice(0, 4));
   const m = Number(ymd.slice(4, 6));
   const d = Number(ymd.slice(6, 8));

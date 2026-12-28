@@ -31,9 +31,15 @@ const FAILURES_BEFORE_OPEN = 3;
 const OPEN_FOR_MS = 60_000;
 const breaker = new Map<string, { failures: number; openUntil: number }>();
 
-function hostOf(url: string): string {
+/**
+ * What fails together. The public-data portal is one host in front of dozens of
+ * unrelated services: one slow dataset used to stop the trains, the festivals
+ * and the weather with it, so each service there has a circuit of its own.
+ */
+export function hostOf(url: string): string {
   try {
-    return new URL(url).host;
+    const { host, pathname } = new URL(url);
+    return host === "apis.data.go.kr" ? [host, ...pathname.split("/").filter(Boolean).slice(0, 2)].join("/") : host;
   } catch {
     return url;
   }

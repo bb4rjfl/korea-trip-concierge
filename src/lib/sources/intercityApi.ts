@@ -17,7 +17,8 @@
  */
 
 import { ENV } from "../env.js";
-import { fetchJson } from "../http.js";
+import NODES from "../data/intercityNodes.json" with { type: "json" };
+import { portalJson } from "./dataGoKr.js";
 import { TtlCache } from "../cache.js";
 import { normalizeName, similarity } from "../fuzzy.js";
 import { romanizeHangul } from "../romanize.js";
@@ -44,8 +45,8 @@ interface Node {
   ko: string;
 }
 
-const indexCache = new TtlCache<Node[]>(24 * 60 * 60_000);
-const departureCache = new TtlCache<Departure[]>(30 * 60_000);
+/** Keyed by date, so a timetable that is hours old is still that day's timetable. */
+const departureCache = new TtlCache<Departure[]>(30 * 60_000, 24 * 60 * 60_000);
 
 interface TagoBody<T> {
   response?: { body?: { items?: { item?: T[] | T } | "" } };
@@ -68,45 +69,24 @@ function url(path: string, params: Record<string, string>): string {
   return `${HOST}/${path}?${sp.toString()}`;
 }
 
-/** Every train station in the country, once a day. */
-async function trainStations(): Promise<Node[]> {
-  return indexCache.getOrLoad("train:stations", async () => {
-    const all: Node[] = [];
-    for (const cityCode of CITY_CODES) {
-      try {
-        const json = await fetchJson<TagoBody<{ nodeid?: string; nodename?: string }>>(
-          url("TrainInfo/GetCtyAcctoTrainSttnList", { cityCode }),
-        );
-        for (const r of rows(json)) {
-          if (r.nodeid && r.nodename) all.push({ id: String(r.nodeid), ko: String(r.nodename) });
-        }
-      } catch {
-        /* one province failing shouldn't empty the index */
-      }
-    }
-    return all;
-  });
+async function everyProvince<T>(path: string, node: (r: T) => Node | undefined): Promise<Node[]> {
+  const lists = await Promise.all(CITY_CODES.map((cityCode) => portalJson(url(path, { cityCode })) as Promise<TagoBody<T>>));
+  return lists.flatMap((json) => rows(json).map(node).filter((n): n is Node => Boolean(n)));
 }
 
-/** Every intercity bus terminal, once a day. */
-async function busTerminals(): Promise<Node[]> {
-  return indexCache.getOrLoad("bus:terminals", async () => {
-    const all: Node[] = [];
-    for (const cityCode of CITY_CODES) {
-      try {
-        const json = await fetchJson<TagoBody<{ terminalId?: string; terminalNm?: string }>>(
-          url("SuburbsBusInfo/GetSuberbsBusTrminlList", { cityCode }),
-        );
-        for (const r of rows(json)) {
-          if (r.terminalId && r.terminalNm) all.push({ id: String(r.terminalId), ko: String(r.terminalNm) });
-        }
-      } catch {
-        /* as above */
-      }
-    }
-    return all;
-  });
-}
+/** The whole list or an error, never part of one. */
+export const fetchStations = (): Promise<Node[]> =>
+  everyProvince<{ nodeid?: string; nodename?: string }>("TrainInfo/GetCtyAcctoTrainSttnList", (r) =>
+    r.nodeid && r.nodename ? { id: String(r.nodeid), ko: String(r.nodename) } : undefined,
+  );
+export const fetchTerminals = (): Promise<Node[]> =>
+  everyProvince<{ terminalId?: string; terminalNm?: string }>("SuburbsBusInfo/GetSuberbsBusTrminlList", (r) =>
+    r.terminalId && r.terminalNm ? { id: String(r.terminalId), ko: String(r.terminalNm) } : undefined,
+  );
+
+/** Stations and terminals do not move: held in the repo (scripts/build-intercity-nodes.ts), so an outage cannot empty them. */
+const trainStations = (): Node[] => NODES.train;
+const busTerminals = (): Node[] => NODES.bus;
 
 /**
  * Match what a visitor typed against the index.
@@ -188,26 +168,26 @@ function busGradeLabel(ko: string): string {
 /** Trains from one place to another on a date (YYYYMMDD), soonest first. */
 export async function trainsBetween(from: string, to: string, date: string): Promise<Departure[]> {
   if (!ENV.BUS_API_KEY.trim()) return [];
-  const stations = await trainStations();
+  const stations = trainStations();
   return firstNonEmpty(rank(stations, from), rank(stations, to), (a, b) =>
     departureCache.getOrLoad(`train:${a.id}:${b.id}:${date}`, async () => {
-      const json = await fetchJson<
-        TagoBody<{
-          traingradename?: string;
-          depplacename?: string;
-          arrplacename?: string;
-          depplandtime?: string | number;
-          arrplandtime?: string | number;
-          adultcharge?: string | number;
-        }>
-      >(
+      const json = (await portalJson(
         url("TrainInfo/GetStrtpntAlocFndTrainInfo", {
           depPlaceId: a.id,
           arrPlaceId: b.id,
           depPlandTime: date,
           numOfRows: "60",
         }),
-      );
+        2500,
+        2,
+      )) as TagoBody<{
+          traingradename?: string;
+          depplacename?: string;
+          arrplacename?: string;
+          depplandtime?: string | number;
+          arrplandtime?: string | number;
+          adultcharge?: string | number;
+        }>;
       return rows(json)
         .filter((r) => r.depplandtime && r.arrplandtime)
         .map((r) => ({
@@ -252,26 +232,26 @@ async function firstNonEmpty(
 /** Intercity/express buses from one terminal to another on a date. */
 export async function busesBetween(from: string, to: string, date: string): Promise<Departure[]> {
   if (!ENV.BUS_API_KEY.trim()) return [];
-  const terminals = await busTerminals();
+  const terminals = busTerminals();
   return firstNonEmpty(rank(terminals, from), rank(terminals, to), (a, b) =>
     departureCache.getOrLoad(`bus:${a.id}:${b.id}:${date}`, async () => {
-      const json = await fetchJson<
-        TagoBody<{
-          gradeNm?: string;
-          depPlaceNm?: string;
-          arrPlaceNm?: string;
-          depPlandTime?: string | number;
-          arrPlandTime?: string | number;
-          charge?: string | number;
-        }>
-      >(
+      const json = (await portalJson(
         url("SuburbsBusInfo/GetStrtpntAlocFndSuberbsBusInfo", {
           depTerminalId: a.id,
           arrTerminalId: b.id,
           depPlandTime: date,
           numOfRows: "60",
         }),
-      );
+        2500,
+        2,
+      )) as TagoBody<{
+          gradeNm?: string;
+          depPlaceNm?: string;
+          arrPlaceNm?: string;
+          depPlandTime?: string | number;
+          arrPlandTime?: string | number;
+          charge?: string | number;
+        }>;
       return rows(json)
         .filter((r) => r.depPlandTime && r.arrPlandTime)
         .map((r) => ({

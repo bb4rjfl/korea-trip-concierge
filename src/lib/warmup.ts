@@ -25,6 +25,7 @@ export const WARM_URLS = [
 
 /** Fire one throwaway request per external origin to warm the connection pool. */
 import { livePool } from "./livePool.js";
+import { searchFestivals } from "./sources/tourapi.js";
 import { buildCorpus, indexLivePool } from "./corpus.js";
 
 /**
@@ -33,6 +34,9 @@ import { buildCorpus, indexLivePool } from "./corpus.js";
  * rather than by whoever asks first.
  */
 export function warmCoursePool(): void {
+  // This month's festivals in each language: held a week if the portal then goes quiet.
+  const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "");
+  for (const language of ["en", "ko", "ja", "zh"] as const) void searchFestivals({ from: today, language }).catch(() => undefined);
   for (const city of ["Seoul", "Busan", "Jeju"]) {
     void livePool(city)
       .then((spots) => {

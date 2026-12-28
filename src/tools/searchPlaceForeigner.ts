@@ -6,6 +6,7 @@ import {
   searchPlacesAny,
   searchPlacesNearby,
   searchFestivals,
+  shiftYmd,
   normalizeLang,
   type Place,
   type Festival,
@@ -178,18 +179,40 @@ export function monthAsked(text: string, today: string): { from: string; to: str
   return { from: first < now ? now : first, to: `${year}${mm}${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}` };
 }
 
+/** The month they named, or the seven days of "this week". */
+export function datesAsked(text: string, today: string): { from: string; to: string } | undefined {
+  const now = today.replace(/-/g, "");
+  if (/\bthis week(?:end)?\b|\bnext few days\b|이번\s*주|今週|这周|這週|本周|本週|这个?周末|這個?週末/i.test(text)) return { from: now, to: shiftYmd(now, 7) };
+  return monthAsked(text, today);
+}
+
+/**
+ * Those in the place they asked about, then the nearest others. "Festivals in
+ * Busan" was answered with six from anywhere, two of them in Gwanghwamun, under
+ * the heading "On around Busan".
+ */
+export function festivalsNear(list: Festival[], at: { lat: number; lng: number } | undefined, limit = 6): { here: Festival[]; away: Festival[] } {
+  if (!at) return { here: list.slice(0, limit), away: [] };
+  const far = (f: Festival): number => (f.mapx && f.mapy ? haversineKm(at, { lat: f.mapy, lng: f.mapx }) : Infinity);
+  const here = list.filter((f) => far(f) <= 40).slice(0, limit);
+  const away = here.length >= 3 ? [] : list.filter((f) => far(f) > 40 && far(f) < Infinity).sort((a, b) => far(a) - far(b)).slice(0, 4);
+  return { here, away };
+}
+
+const monthDay = (ymd: string): string => `${ymd.slice(4, 6)}/${ymd.slice(6, 8)}`;
+const festivalLine = (f: Festival, i: number): string => {
+  const when = f.startDate === f.endDate ? monthDay(f.startDate) : `${monthDay(f.startDate)}–${monthDay(f.endDate)}`;
+  const where = f.address ? `\n   📍 ${f.address}` : "";
+  return `**${i + 1}. ${f.title}** · _${when}_${where}\n   ${mapLinks(f.title)}`;
+};
+
 /** Dated events, with the dates leading — that is what makes them useful. */
-function renderFestivals(list: Festival[], areaLabel?: string, month?: { from: string; to: string }): string {
-  const fmt = (ymd: string): string => `${ymd.slice(4, 6)}/${ymd.slice(6, 8)}`;
-  const lines = list.map((f, i) => {
-    const when = f.startDate === f.endDate ? fmt(f.startDate) : `${fmt(f.startDate)}–${fmt(f.endDate)}`;
-    const where = f.address ? `\n   📍 ${f.address}` : "";
-    return `**${i + 1}. ${f.title}** · _${when}_${where}\n   ${mapLinks(f.title)}`;
-  });
+function renderFestivals({ here, away }: { here: Festival[]; away: Festival[] }, areaLabel?: string, month?: { from: string; to: string }): string {
   return [
-    `🎉 **On around ${areaLabel ?? "Korea"} ${month ? `${fmt(month.from)}–${fmt(month.to)}` : "right now"}** — _festivals from Korea Tourism data_`,
+    `🎉 **On around ${areaLabel ?? "Korea"} ${month ? `${monthDay(month.from)}–${monthDay(month.to)}` : "right now"}** — _festivals from Korea Tourism data_`,
     "",
-    ...lines,
+    ...(here.length ? here.map(festivalLine) : [`The tourism board lists no festival in ${areaLabel ?? "Korea"} for these dates.`]),
+    ...(away.length ? ["", "**Nearest elsewhere:**", ...away.map((f, i) => festivalLine(f, here.length + i))] : []),
     "",
     "_Dates come from the organisers via the tourism board; check the venue page before a long trip._",
   ].join("\n");
@@ -1060,12 +1083,23 @@ export const searchPlaceForeigner: ToolDef = {
     }
 
     if (asksAboutEvents(query)) {
-      const month = monthAsked([args.said, query].filter(Boolean).join(" "), todayKST());
-      const festivals = await searchFestivals({ from: month?.from ?? todayKST().replace(/-/g, ""), to: month?.to, language, limit: 6 }).catch(
-        () => [],
-      );
-      if (festivals.length) {
-        return ok(renderFestivals(festivals, areaLabel, month), searchChoices(areaLabel, false));
+      const month = datesAsked([args.said, query].filter(Boolean).join(" "), todayKST());
+      const at = areaLabel ? (resolvePlaceCoord(areaLabel) ?? findPlaceInText(areaLabel)) : undefined;
+      const during = (from: string, to?: string) => searchFestivals({ from, to, language, limit: 400 }).catch(() => undefined);
+      const festivals = await during(month?.from ?? todayKST().replace(/-/g, ""), month?.to);
+      if (festivals?.length) return ok(renderFestivals(festivalsNear(festivals, at), areaLabel, month), searchChoices(areaLabel, false));
+      // Next April is not in the calendar until the organisers post it, and the
+      // search below this answered "festivals in April" with shoe shops.
+      if (festivals && month) {
+        const yearAgo = (ymd: string): string => String(Number(ymd) - 10_000);
+        const last = { from: `${yearAgo(month.from).slice(0, 6)}01`, to: yearAgo(month.to) };
+        const { here, away } = festivalsNear((await during(last.from, last.to)) ?? [], at);
+        const head = "🎉 **No festival dates have been posted for then yet.** Organisers usually post them a month or two ahead.";
+        const seen = here.length ? here : away;
+        return ok(
+          seen.length ? `${head}\n\n**What ran in the same month last year:**\n\n${seen.map(festivalLine).join("\n")}` : head,
+          searchChoices(areaLabel, false),
+        );
       }
     }
 

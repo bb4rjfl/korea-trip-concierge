@@ -60,7 +60,7 @@ describe("TourAPI multilingual (U4)", () => {
     const fetchMock = vi.fn(async (url: string) => {
       expect(url).toContain("/JpnService2/searchKeyword2");
       expect(url).toContain("contentTypeId=82"); // foreign numbering for food
-      return { ok: true, json: async () => ({ response: { body: { items: "" } } }) } as unknown as Response;
+      return new Response(JSON.stringify({ response: { body: { items: "" } } }));
     });
     vi.stubGlobal("fetch", fetchMock);
     await searchPlaces({ keyword: "x lang-ja-uniq", category: "food", language: "ja" });
@@ -71,7 +71,7 @@ describe("TourAPI multilingual (U4)", () => {
     const fetchMock = vi.fn(async (url: string) => {
       expect(url).toContain("/KorService2/searchKeyword2");
       expect(url).toContain("contentTypeId=39"); // Korean numbering for food
-      return { ok: true, json: async () => ({ response: { body: { items: "" } } }) } as unknown as Response;
+      return new Response(JSON.stringify({ response: { body: { items: "" } } }));
     });
     vi.stubGlobal("fetch", fetchMock);
     await searchPlaces({ keyword: "x lang-ko-uniq", category: "food", language: "ko" });
@@ -214,7 +214,7 @@ describe("searchPlaces — request + limit (mocked fetch)", () => {
       expect(url).toContain("/searchKeyword2");
       expect(url).toContain("keyword=");
       expect(url).toContain("_type=json");
-      return { ok: true, json: async () => TWO_ITEMS } as unknown as Response;
+      return { ok: true, json: async () => TWO_ITEMS, text: async () => JSON.stringify(TWO_ITEMS) } as unknown as Response;
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -227,7 +227,7 @@ describe("searchPlaces — request + limit (mocked fetch)", () => {
   it("maps category to a contentTypeId", async () => {
     const fetchMock = vi.fn(async (url: string) => {
       expect(url).toContain("contentTypeId=82"); // food -> 82
-      return { ok: true, json: async () => TWO_ITEMS } as unknown as Response;
+      return { ok: true, json: async () => TWO_ITEMS, text: async () => JSON.stringify(TWO_ITEMS) } as unknown as Response;
     });
     vi.stubGlobal("fetch", fetchMock);
     await searchPlaces({ keyword: "food unique-key-2", category: "food" });

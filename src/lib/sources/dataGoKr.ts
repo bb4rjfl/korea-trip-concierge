@@ -47,9 +47,13 @@ function release(): void {
 export function portalError(json: unknown): string | undefined {
   const header = (json as { response?: { header?: { resultCode?: unknown; resultMsg?: unknown } } })?.response?.header;
   if (header && header.resultCode != null) {
-    const code = String(header.resultCode).padStart(2, "0");
-    if (code !== "00" && code !== "03") return `${code} ${String(header.resultMsg ?? "")}`.trim();
+    // "00" from most of them, "0000" from the tourism board.
+    const code = Number(header.resultCode);
+    if (code !== 0 && code !== 3) return `${String(header.resultCode).padStart(2, "0")} ${String(header.resultMsg ?? "")}`.trim();
   }
+  // The tourism services answer a refused request with a bare code at the top.
+  const flat = json as { resultCode?: unknown; resultMsg?: unknown };
+  if (flat?.resultCode != null && !/^0+$/.test(String(flat.resultCode))) return `${flat.resultCode} ${String(flat.resultMsg ?? "")}`.trim();
   const gateway = (json as { OpenAPI_ServiceResponse?: { cmmMsgHeader?: { errMsg?: unknown; returnAuthMsg?: unknown } } })
     ?.OpenAPI_ServiceResponse?.cmmMsgHeader;
   if (gateway) return String(gateway.returnAuthMsg ?? gateway.errMsg ?? "SERVICE ERROR");
@@ -67,9 +71,9 @@ let lastFailure = 0;
 export const portalJustFailed = (withinMs = 12_000): boolean => Date.now() - lastFailure < withinMs;
 
 /** JSON from the portal, or a thrown ExternalApiError — never a silent empty reply. */
-export async function portalJson(url: string, timeoutMs = 6000): Promise<unknown> {
+export async function portalJson(url: string, timeoutMs = 6000, tries = BACKOFF_MS.length + 1): Promise<unknown> {
   let last: unknown;
-  for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
+  for (let attempt = 0; attempt < tries; attempt++) {
     if (attempt) await sleep(BACKOFF_MS[attempt - 1]);
     await slot();
     try {
