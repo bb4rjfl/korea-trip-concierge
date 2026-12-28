@@ -237,6 +237,18 @@ function dropLines(text: string, bad: string[]): string {
     .join("\n");
 }
 
+/**
+ * Above a list of restaurants, one opening paragraph and no more. Asked for
+ * barbecue in Hongdae it praised four of them first — "Michelin-recommended",
+ * "loved by celebrities" — none of it in the result.
+ */
+export function overAList(main: string, toolOf: (n: number) => string | undefined): string {
+  const card = [...main.matchAll(/\[\[card (\d+)\]\]/g)].find((m) => /^(?:searchPlaceForeigner|findForeignerFriendlyStore)$/.test(toolOf(Number(m[1])) ?? ""));
+  if (!card) return main;
+  const first = main.split(/\n\s*\n|\n(?=\s*[-*•]\s)/)[0].replace(/\[\[card \d+\]\]/g, "").trim();
+  return `${first}\n\n${card[0]}`.trim();
+}
+
 /** A bullet about a place that is not there goes; in a sentence only its map link does. */
 export function withoutPlaces(text: string, gone: string[]): string {
   if (!gone.length) return text;
@@ -454,7 +466,7 @@ export async function runAgent(history: ChatTurn[], lang: Lang, hooks: AgentHook
     const said3 = splitNext(text);
     const next = said3.next.length ? said3.next : splitNext(tidy(reply.text)).next;
     const named = [...text.matchAll(/\[\[(?:fact:? )?([\w-]+)\]\]/g)].map((m) => m[1]);
-    const main = said3.text.replace(/\s*\[\[(?!card )[^\]]*\]\]/g, "").trim();
+    const main = overAList(said3.text.replace(/\s*\[\[(?!card )[^\]]*\]\]/g, "").trim(), (n) => lookups[n - 1]?.tool);
     // Its own Korean is welcome — names for a taxi driver — so the reader's
     // language is all that is checked here.
     if (NOT_US.test(main)) {

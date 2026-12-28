@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sourceLine, splitNext, systemPrompt, unsourced, withPlaceLinks, withoutPlaces } from "../web/server/agent.js";
+import { overAList, sourceLine, splitNext, systemPrompt, unsourced, withPlaceLinks, withoutPlaces } from "../web/server/agent.js";
 import { asksAboutOurData, asksHowWeDiffer } from "../web/server/aboutUs.js";
 import { asksAboutUs, isPlainAsk } from "../web/server/orchestrator.js";
 import { criticalRoute } from "../web/server/router.js";
@@ -45,6 +45,13 @@ describe("writing it out", () => {
     expect(sourceLine("Go to Gamcheon at 9.", ["national-museum"], "en")).toBe("");
     expect(sourceLine("₩17,000", [], "en")).toBe("");
   });
+});
+
+it("says one thing above a list of restaurants, and leaves other cards alone", () => {
+  const t = "Good barbecue nearby:\n\n- **A**: Michelin, loved by celebrities\n- **B**: famous\n\n[[card 1]]";
+  expect(overAList(t, () => "searchPlaceForeigner")).toBe("Good barbecue nearby:\n\n[[card 1]]");
+  expect(overAList(t, () => "getTransitRoute")).toBe(t);
+  expect(overAList("Just words", () => undefined)).toBe("Just words");
 });
 
 it("drops the bullet of a place that is not there, and only unlinks it in a sentence", () => {
