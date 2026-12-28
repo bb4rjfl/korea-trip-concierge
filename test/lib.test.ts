@@ -237,7 +237,7 @@ describe("landmark overlay (C7)", () => {
 
   it("verdict: gated hours give open/closed against a fixed time", () => {
     const gbg = byName("Gyeongbokgung"); // 09:00–18:00, closed Tue
-    const monMorning = landmarkVerdict(gbg, 1, 10 * 60); // Mon 10:00
+    const monMorning = landmarkVerdict(gbg, 1, 10 * 60, 4); // Mon 10:00, April
     expect(monMorning.status).toBe("open");
     expect(monMorning.headline).toContain("18:00");
 

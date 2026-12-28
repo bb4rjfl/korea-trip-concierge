@@ -34,7 +34,7 @@ export const ACCESS: Access[] = [
     keys: /n\s*seoul\s*tower|namsan(?!gol|\s*hanok)|남산(?!골|동)|n서울타워|南山(?!谷|韩屋|韓屋)|n首尔塔|n首爾塔|ソウルタワー/i,
     gateway: "명동",
     climb: true,
-    note: "**N Seoul Tower sits on top of Namsan.** From **Myeongdong Station**, ride the **Namsan circular bus 01A or 01B** up to the tower, or walk about 10 min from Exit 3 to the **Namsan Cable Car**. Walking up is a steep 30–40 min.",
+    note: "**N Seoul Tower sits on top of Namsan.** From **Chungmuro Station Exit 2**, ride the **Namsan circular bus 01A or 01B** up to the tower, or walk about 10 min from **Myeongdong Station Exit 3** to the **Namsan Cable Car**. Walking up is a steep 30–40 min.",
   },
   {
     keys: /naksan|낙산|ihwa|이화\s*(?:벽화)?마을|駱山|骆山|梨花洞/i,

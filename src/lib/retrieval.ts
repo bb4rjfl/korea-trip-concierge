@@ -41,7 +41,7 @@ import { dirname } from "node:path";
 import { embedDocuments, embedQuery, embeddingsAvailable, dot, EMBED_SPACE } from "./sources/embeddings.js";
 import { rerank } from "./sources/reranker.js";
 
-export type DocKind = "spot" | "landmark" | "area" | "dish" | "service" | "payment" | "card";
+export type DocKind = "spot" | "landmark" | "area" | "dish" | "service" | "payment" | "card" | "fact";
 
 export interface Doc {
   id: string;
@@ -197,6 +197,7 @@ const KIND_CONTEXT: Record<DocKind, string> = {
   service: "How a foreign visitor gets past a Korean app, system or requirement.",
   payment: "How paying works in this situation in Korea, for a foreign card.",
   card: "Practical guidance for travelling in Korea.",
+  fact: "Current prices, times, closures and rules for visitors to Korea, checked at the source.",
 };
 
 /** How each kind reads to a reranker being asked what a candidate is. */
@@ -208,6 +209,7 @@ const KIND_LABEL: Record<DocKind, string> = {
   service: "guide to a Korean system",
   payment: "guide to paying",
   card: "practical guidance",
+  fact: "checked fact",
 };
 
 interface Index {
@@ -340,7 +342,7 @@ async function fillVectors(): Promise<void> {
 const RRF_K = 60;
 
 export interface SearchOptions {
-  /** Restrict to these kinds. Omit for everything. */
+  /** Restrict to these kinds. Omit for everything but dated facts, which no card renders. */
   kinds?: DocKind[];
   limit?: number;
   /**
@@ -359,7 +361,7 @@ export async function search(query: string, opts: SearchOptions = {}): Promise<H
   if (!index || !query.trim()) return [];
   const limit = opts.limit ?? 6;
   const allowed = opts.kinds?.length ? new Set(opts.kinds) : undefined;
-  const eligible = (i: number) => !allowed || allowed.has(index!.docs[i].kind);
+  const eligible = (i: number) => (allowed ? allowed.has(index!.docs[i].kind) : index!.docs[i].kind !== "fact");
 
   // Retrieve wide, fuse, then cut — a document ranked 30th by one retriever and
   // 3rd by the other is often the right answer, and a narrow first pass loses it.

@@ -143,7 +143,7 @@ export const SERVICES: ServiceGuide[] = [
       "_I don't book anything for you — I can only tell you which door actually opens for a foreign visitor._",
     ],
     twin: "**CatchTable Global** (EN/JA/ZH, foreign cards). For Tabling waitlists, use the **on-site kiosk's “Foreigner” / QR** option.",
-    fallback: "Call the restaurant, ask your hotel concierge to book, or simply **walk in and wait** (많은 곳이 워크인 가능).",
+    fallback: "Call the restaurant, ask your hotel concierge to book, or simply **walk in and wait** (most places take walk-ins).",
   },
   {
     // Include "website" and card-failure phrasings so the tool's OWN chip

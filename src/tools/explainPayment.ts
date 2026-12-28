@@ -64,15 +64,15 @@ export const GUIDES: PaymentGuide[] = [
     match: /(bus|subway|metro|transit|transport|t-?money|tmoney|cashbee|climate card|k-?pass|교통|버스|지하철|기후동행)/i,
     label: "Public transit (T-money, transfers, passes)",
     works: [
-      "**T-money / Cashbee card** — buy + **cash-charge** at any convenience store (~₩2,500 card). Works on all buses, subways, and most taxis.",
-      "Some subway lines accept **contactless foreign Visa/Mastercard** at open-loop gates, but coverage is partial — don't rely on it.",
+      "**T-money / Cashbee card** — buy it (₩3,000–5,000) and top it up at any convenience store, in cash. Works on all buses, subways, and most taxis.",
+      "**Foreign Visa and Mastercard** now work at the new ticket machines on Seoul subway **Lines 1–8** — to buy a ticket or top up a transit card.",
     ],
     avoid: [
-      "Inserting a foreign card into the bus reader — most do **not** take foreign cards directly.",
+      "Tapping a foreign card on the bus reader or the subway gate — don't count on it; use a transit card.",
       "Forgetting to **tap OUT** — on buses and transfers you must tap when leaving, or you lose the **free 30-minute transfer discount** and can be overcharged.",
       "Sharing one card for two people — each rider needs their **own** card.",
     ],
-    tip: "Tap IN and OUT every ride. Heavy travel for a few days? Look at the **Climate Card** (Seoul unlimited, ~₩65,000/30 days) or **K-Pass** (spend rebate). Refund a T-money balance (≤₩20,000, ₩500 fee) at convenience stores; the card deposit isn't refundable.",
+    tip: "Tap IN and OUT every ride. Heavy travel for a few days? Look at the visitor **Climate Card**: unlimited Seoul subway and buses, ₩5,000 for 1 day, ₩10,000 for 3 days, ₩20,000 for 7 days. Refund a T-money balance (≤₩20,000, ₩500 fee) at convenience stores; the card deposit isn't refundable.",
   },
   {
     match: /(taxi|cab|kakao ?t|uber|택시)/i,

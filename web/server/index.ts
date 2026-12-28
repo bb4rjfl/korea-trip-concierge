@@ -26,7 +26,7 @@ import { llmEnabled } from "./llm.js";
 
 const app = express();
 app.disable("x-powered-by");
-app.use(express.json({ limit: "64kb" }));
+app.use(express.json({ limit: "256kb" }));
 
 /* ------------------------------- rate limiting ------------------------------ */
 // Small in-memory token bucket per IP: protects upstream API keys and the LLM
@@ -75,7 +75,7 @@ app.post("/api/chat", rateLimit, async (req: Request, res: Response) => {
     .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
     .map((m) => {
       const act = m.role === "assistant" ? validAct(m.act, (t) => CATALOG_BY_NAME.has(t)) : undefined;
-      return { role: m.role, content: m.content.slice(0, 2000), ...(act ? { act } : {}) };
+      return { role: m.role, content: m.content.slice(0, 6000), ...(act ? { act } : {}) };
     });
   // Only the conversation and the language are read from the body. Where the
   // traveller is never comes here — the phone answers "near me" on its own

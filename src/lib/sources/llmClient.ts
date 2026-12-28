@@ -271,3 +271,125 @@ export async function generate(
   }
   return null;
 }
+
+/* ------------------------------- conversation ------------------------------ */
+
+/** A message as the gateway takes it. Tool calls go back exactly as they came. */
+export type WireMessage =
+  | { role: "system" | "user" | "assistant"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls: object[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+export interface ConverseReply {
+  text: string;
+  calls: { id: string; name: string; args: Record<string, unknown> }[];
+  /** The assistant turn, to append before the tool results. */
+  message: WireMessage;
+  truncated: boolean;
+}
+
+interface CallDelta {
+  index?: number;
+  id?: string;
+  function?: { name?: string; arguments?: string };
+  [other: string]: unknown;
+}
+
+/**
+ * One turn of a longer exchange, streamed: `onText` gets the answer so far, so
+ * a reader sees the first line in seconds rather than the last. One model, no
+ * chain — the caller has a whole other way to answer.
+ */
+export async function converse(
+  req: { messages: WireMessage[]; tools?: LlmFunction[]; maxTokens: number; model: string; temperature?: number },
+  opts: { timeoutMs: number; purpose: string; onText?: (soFar: string) => void },
+): Promise<ConverseReply | null> {
+  if (!llmAvailable() || (spentUntil.get(req.model) ?? 0) > Date.now()) return null;
+  try {
+    const res = await fetch(`${ENDPOINT}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${llmKey()}` },
+      body: JSON.stringify({
+        model: req.model,
+        messages: req.messages,
+        max_tokens: req.maxTokens,
+        reasoning_effort: "low",
+        ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+        stream: true,
+        stream_options: { include_usage: true },
+        ...(req.tools?.length ? { tools: req.tools.map((f) => ({ type: "function", function: f })), tool_choice: "auto" } : {}),
+      }),
+      signal: AbortSignal.timeout(opts.timeoutMs),
+    });
+    if (!res.ok || !res.body) {
+      lastError = `HTTP ${res.status}`;
+      const hold = holdFor(res.status);
+      if (hold) spentUntil.set(req.model, Date.now() + hold);
+      console.warn(`[llm] ${opts.purpose}: ${req.model} HTTP ${res.status}`);
+      return null;
+    }
+    let text = "";
+    let finish = "";
+    let cost: unknown;
+    const calls: CallDelta[] = [];
+    const take = (line: string): void => {
+      if (!line.startsWith("data:")) return;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") return;
+      const j = JSON.parse(data) as {
+        choices?: { delta?: { content?: string | null; tool_calls?: CallDelta[] }; finish_reason?: string | null }[];
+        usage?: { cost?: number };
+      };
+      if (j.usage?.cost !== undefined) cost = j.usage.cost;
+      const c = j.choices?.[0];
+      if (c?.finish_reason) finish = c.finish_reason;
+      for (const d of c?.delta?.tool_calls ?? []) {
+        const i = d.index ?? calls.length;
+        const { index: _index, function: fn, ...rest } = d;
+        const had = calls[i];
+        calls[i] = {
+          ...(had ?? {}),
+          ...rest,
+          function: {
+            ...(had?.function ?? {}),
+            ...(fn ?? {}),
+            name: fn?.name || had?.function?.name,
+            arguments: (had?.function?.arguments ?? "") + (fn?.arguments ?? ""),
+          },
+        };
+      }
+      if (c?.delta?.content) {
+        text += c.delta.content;
+        opts.onText?.(text);
+      }
+    };
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const l of lines) take(l);
+    }
+    if (buffer) take(buffer);
+    recordSpend(cost);
+    const made = calls.filter((c) => c?.function?.name).map((c, i) => ({ type: "function", ...c, id: c.id || `call_${i}` }));
+    if (!text.trim() && !made.length) {
+      console.warn(`[llm] ${opts.purpose}: ${req.model} replied with nothing (${finish || "?"})`);
+      return null;
+    }
+    lastModel = req.model;
+    lastOkAt = Date.now();
+    lastError = "";
+    return {
+      text,
+      calls: made.map((c) => ({ id: c.id, name: String(c.function?.name), args: parseArgs(c.function?.arguments) })),
+      message: made.length ? { role: "assistant", content: text || null, tool_calls: made } : { role: "assistant", content: text },
+      truncated: finish === "length",
+    };
+  } catch (err) {
+    lastError = err instanceof Error ? err.message.slice(0, 80) : "failed";
+    console.warn(`[llm] ${opts.purpose}: ${req.model} ${lastError}`);
+    return null;
+  }
+}

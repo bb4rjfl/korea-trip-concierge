@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { sourceLine, splitNext, systemPrompt, unsourced, withPlaceLinks, withoutPlaces } from "../web/server/agent.js";
+import { asksAboutOurData, asksHowWeDiffer } from "../web/server/aboutUs.js";
+import { asksAboutUs, isPlainAsk } from "../web/server/orchestrator.js";
+import { criticalRoute } from "../web/server/router.js";
+import { FACTS, currentFacts } from "../src/lib/facts.js";
+import { byGrade } from "../src/lib/intercityTable.js";
+import { cannotVisit, landmarkNamed, landmarkOnDay, landmarkVerdict, shutOn } from "../src/lib/landmarks.js";
+import { mapSearchUrl } from "../src/lib/maplinks.js";
+
+describe("figures nobody looked up", () => {
+  it("catches invented prices, timetable hours and phone numbers", () => {
+    expect(unsourced("The ticket is ₩14,000.", "nothing here")).toEqual(["₩14000"]);
+    expect(unsourced("The last bus runs at 23:40.", "nothing here")).toEqual(["23:40"]);
+    expect(unsourced("Call 02-123-4567.", "nothing here")).toEqual(["02-123-4567"]);
+    expect(unsourced("Or the settlement centre, 1644-1188.", "nothing here")).toEqual(["1644-1188"]);
+    expect(unsourced("料金は14,000ウォンです。", "₩9,000")).toHaveLength(1);
+  });
+  it("lets through what a result said, and reckoned advice", () => {
+    expect(unsourced("₩17,000, last bus 04:40.", "N6002, ₩17,000 … 04:00, 04:40")).toEqual([]);
+    expect(unsourced("Leave your hotel by 02:45.", "nothing here")).toEqual([]);
+    expect(unsourced("아침 7:30쯤 출발하세요.", "")).toEqual([]);
+  });
+  it("still checks a timetable in the same paragraph as advice", () => {
+    expect(unsourced("Leave by 02:45. The bus departs at 03:10.", "")).toEqual(["03:10"]);
+  });
+});
+
+describe("writing it out", () => {
+  it("links a place once, and never a dish or a chain", () => {
+    const out = withPlaceLinks("**Bukchon** <<북촌한옥마을>> and **Bukchon** <<북촌한옥마을>>; **Samgyetang** <<삼계탕>>", "en");
+    expect(out.match(/map\.kakao\.com/g)).toHaveLength(1);
+    expect(out).toContain("(삼계탕)");
+    expect(out).not.toContain("<<");
+  });
+  it("keeps brackets out of map addresses", () => {
+    expect(mapSearchUrl("田多 (Jeonda) x")).not.toMatch(/[()]/);
+  });
+  it("reads the three questions off the end", () => {
+    expect(splitNext("Answer.\n>>> One? | Two? | Three?")).toEqual({ text: "Answer.", next: ["One?", "Two?", "Three?"] });
+    expect(splitNext("Answer.").next).toEqual([]);
+  });
+  it("names a source only when the answer uses its figures", () => {
+    expect(sourceLine("The N6002 costs ₩17,000.", ["night-bus"], "en")).toContain("Incheon Airport");
+    expect(sourceLine("Go to Gamcheon at 9.", ["national-museum"], "en")).toBe("");
+    expect(sourceLine("₩17,000", [], "en")).toBe("");
+  });
+});
+
+it("drops the bullet of a place that is not there, and only unlinks it in a sentence", () => {
+  const t = "Try **A** <<가>> first.\n- **A** <<가>>: tea\n- **A** <<가>> & **B** <<나>>: tea";
+  expect(withoutPlaces(t, ["가"])).toBe("Try **A** first.\n- **A** & **B** <<나>>: tea");
+});
+
+describe("dated facts", () => {
+  it("are always in front of the writer", () => {
+    expect(systemPrompt("en")).toContain("[night-bus]");
+    expect(systemPrompt("zh")).toContain("[ski]");
+  });
+  it("each says where and when it was read", () => {
+    for (const f of FACTS) {
+      expect(f.source, f.id).toMatch(/^https:\/\//);
+      expect(f.checked, f.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+    expect(new Set(FACTS.map((f) => f.id)).size).toBe(FACTS.length);
+  });
+  it("stops offering what is over", () => {
+    expect(currentFacts("2026-12-31").some((f) => f.id === "new-year")).toBe(true);
+    expect(currentFacts("2027-01-05").some((f) => f.id === "new-year")).toBe(false);
+  });
+});
+
+describe("closed to visitors", () => {
+  it("the Blue House, whatever its hours used to be", () => {
+    const l = landmarkNamed("Blue House")!;
+    expect(landmarkVerdict(l, 3, 11 * 60).status).toBe("closed");
+    expect(cannotVisit("청와대")).toBe(true);
+  });
+  it("N Seoul Tower from January to March 2027, and not before or after", () => {
+    const l = landmarkNamed("N Seoul Tower")!;
+    expect(shutOn(l, "2026-12-31")).toBeUndefined();
+    expect(shutOn(l, "2027-02-10")).toContain("renovation");
+    expect(shutOn(l, "2027-04-01")).toBeUndefined();
+    expect(landmarkOnDay(l, new Date("2027-01-05T00:00:00Z"), "Tuesday")).toContain("🔴");
+  });
+  it("the National Museum stays open late on Wednesday", () => {
+    const l = landmarkNamed("National Museum of Korea")!;
+    expect(landmarkVerdict(l, 3, 19 * 60).status).toBe("open");
+    expect(landmarkVerdict(l, 4, 19 * 60).status).toBe("closed");
+  });
+});
+
+describe("the service, asked about itself", () => {
+  it("answers in our own words", () => {
+    expect(asksHowWeDiffer("What makes you better than ChatGPT?")).toBe(true);
+    expect(asksHowWeDiffer("Is Naver Map better than Google Maps?")).toBe(false);
+    expect(asksAboutOurData("한국관광공사 데이터 뭐 쓰는 거야?")).toBe(true);
+  });
+  it("does not mistake a question about a place for one about us", () => {
+    expect(asksAboutUs("뭐 할 수 있어?")).toBe(true);
+    expect(asksAboutUs("내일 비행기 전에 인천공항 근처에서 3시간 정도 뭐 할 수 있어?")).toBe(false);
+  });
+});
+
+it("puts the cheapest kind of train first, with its first and last", () => {
+  const d = (grade: string, depart: string, fareWon: number) => ({ grade, from: "서울", to: "부산", depart, arrive: "", minutes: 160, fareWon });
+  const lines = byGrade([d("KTX", "05:13", 54400), d("KTX-Sancheon", "22:00", 49300), d("Mugunghwa", "06:00", 28600)]);
+  expect(lines[0]).toContain("₩28,600");
+  expect(lines[1]).toContain("₩49,300–₩54,400");
+  expect(lines[1]).toContain("first 05:13, last 22:00");
+});
+
+describe("what one card answers, and what needs thinking", () => {
+  const plain = (t: string, lang: "en" | "ko" | "ja" | "zh", talking = false): boolean => isPlainAsk(t, lang, criticalRoute(t), undefined, talking);
+  it("keeps the quick path for one look-up", () => {
+    expect(plain("홍대입구역 막차 언제야?", "ko")).toBe(true);
+    expect(plain("How do I get from Myeongdong to Gyeongbokgung?", "en")).toBe(true);
+    expect(plain("My card was declined at a restaurant", "en")).toBe(true);
+  });
+  it("thinks about a follow-up, an island, and a thing left in a taxi", () => {
+    expect(plain("그럼 근처에 갈 만한 실내는?", "ko", true)).toBe(false);
+    expect(plain("how do I get there by public transport?", "en", true)).toBe(false);
+    expect(plain("从首尔到济州岛怎么去？", "zh")).toBe(false);
+    expect(plain("I left my phone in a taxi", "en")).toBe(false);
+    expect(plain("財布をなくしました。どうすればいい？", "ja")).toBe(false);
+  });
+});

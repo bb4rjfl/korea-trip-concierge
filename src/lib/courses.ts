@@ -17,6 +17,7 @@ export type City = "Seoul" | "Busan" | "Jeju" | "Gyeongju";
 
 import { isEmptyProfile, type TravelProfile } from "./profile.js";
 import { findPlaceInText, resolvePlaceCoord } from "./places.js";
+import { cannotVisit } from "./landmarks.js";
 
 export interface Spot {
   id: string;
@@ -772,7 +773,7 @@ export function composeCourse(
   // Curated wins, because it is the entry with the reason to go written on it.
   const month = new Date(Date.now() + 9 * 3600_000).getUTCMonth() + 1;
   const inSeason = (s: Spot): boolean => !s.months || s.months.includes(month);
-  const catalogue = (extra.length ? dedupeByName([...ALL_SPOTS, ...extra]) : ALL_SPOTS).filter((s) => inSeason(s) && (indoor || !s.rainyDay));
+  const catalogue = (extra.length ? dedupeByName([...ALL_SPOTS, ...extra]) : ALL_SPOTS).filter((s) => inSeason(s) && !cannotVisit(s.name) && (indoor || !s.rainyDay));
   const zones = rankZones(themes, city, catalogue);
   const used = new Set<string>();
   const inZones = (zs: string[]) => {

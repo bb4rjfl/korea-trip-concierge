@@ -15,6 +15,8 @@ interface Msg {
   images?: PlaceImage[];
   isMarkdown?: boolean;
   isError?: boolean;
+  /** Already read while it was being written: it does not fade in a second time. */
+  settled?: boolean;
   /**
    * Set on anything worked out from where the traveller is — a card the phone
    * drew, a button that asked it to. What the server's copy of the conversation
@@ -305,6 +307,7 @@ export function App() {
     setNotice(null);
     const nextMsgs: Msg[] = [...msgs, { role: "user" as const, content: trimmed }];
     setMsgs(nextMsgs);
+    let drafted = false;
     setBusy(true);
     setStatusText(null);
     setDraft(null);
@@ -313,7 +316,10 @@ export function App() {
         [...history, { role: "user", content: trimmed }],
         lang,
         (e) => setStatusText(statusLabel(e)),
-        (d) => setDraft(d),
+        (d) => {
+          drafted = true;
+          setDraft(d);
+        },
       );
       if (res.device && fixing) {
         setDraft(null);
@@ -330,7 +336,7 @@ export function App() {
       setMsgs([
         ...nextMsgs,
         {
-          role: "assistant",
+          role: "assistant", settled: drafted,
           content,
           chips: res.chips ?? [],
           images: res.images,
@@ -449,11 +455,19 @@ export function App() {
                   </button>
                 ))}
               </div>
+              <p class="scenarios-title">{t.examplesTitle}</p>
+              <div class="examples">
+                {t.examples.map((q) => (
+                  <button key={q} class="example" onClick={() => void ask(q)}>
+                    {q}
+                  </button>
+                ))}
+              </div>
             </section>
           )}
 
           {msgs.map((m, i) => (
-            <div key={i} class={`bubble ${m.role}${m.isError ? " error" : ""}`}>
+            <div key={i} class={`bubble ${m.role}${m.isError ? " error" : ""}${m.settled ? " settled" : ""}`}>
               {m.role === "assistant" && (m.images?.length ?? 0) > 0 && (
                 <div class="photos">
                   {m.images!.map((img) => (

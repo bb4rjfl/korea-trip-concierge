@@ -60,7 +60,7 @@ const allNew: Check = ["none of it repeated", (s) => {
 const HOURS = /\d{1,2}:\d{2}\s*[–~-]\s*\d{1,2}:\d{2}|24\s*(?:hours|시간|時間|小时)/;
 /** The light, or the sentence that says the same. */
 const OPEN_OR_SHUT = /🟢|🔴|\b(?:is|are) (?:currently |now )?(?:open|closed)\b/i;
-const NOT_LOST: Check = ["not the welcome message", (s) => !/^(?:Hi|안녕하세요|こんにちは|你好)[!！]/.test(s.text) && Boolean(s.tool)];
+const NOT_LOST: Check = ["not the welcome message", (s) => !/^(?:Hi|안녕하세요|こんにちは|你好)[!！]/.test(s.text) && Boolean(s.tool || s.raw.meta?.engine === "llm")];
 
 const Q = {
   rain: { en: "It's raining in Seoul — where can I go indoors?", ko: "서울에 비 오는데 실내로 갈 만한 곳은?", ja: "ソウルで雨が降っています — 室内で行ける場所は？", zh: "首尔下雨了 — 有什么室内的地方可以去？" },

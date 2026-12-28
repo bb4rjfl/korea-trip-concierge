@@ -1,4 +1,14 @@
 {
+ "09:00–17:00 in winter (last entry 16:00)": {
+  "ko": "겨울에는 09:00–17:00 (입장 마감 16:00)",
+  "ja": "冬期 09:00–17:00（最終入場 16:00）",
+  "zh": "冬季 09:00–17:00（最后入场 16:00）"
+ },
+ "09:00–18:30 in summer (last entry 17:30)": {
+  "ko": "여름에는 09:00–18:30 (입장 마감 17:30)",
+  "ja": "夏期 09:00–18:30（最終入場 17:30）",
+  "zh": "夏季 09:00–18:30（最后入场 17:30）"
+ },
  "09:00–18:00 (Nov–Feb to 17:00, summer to 18:30)": {
   "ko": "09:00–18:00 (11~2월 17:00까지, 여름 18:30까지)",
   "ja": "09:00–18:00（11〜2月は17:00まで、夏は18:30まで）",
@@ -13,6 +23,16 @@
   "ko": "한국에서 가장 큰 궁궐입니다. 한복을 입고 가면 무료 입장이 가능합니다. 정문에서 수문장 교대식을 구경해 보세요.",
   "ja": "韓国で最も壮大な宮殿です。韓服を着て行くと入場無料です。正門で守門将交代式をご覧ください。",
   "zh": "韩国最宏伟的宫殿；穿韩服可免费入场。在正门观看守门将换岗仪式。"
+ },
+ "09:00–17:30 in winter (last entry 16:30; Secret Garden by timed guided tour)": {
+  "ko": "겨울에는 09:00–17:30 (입장 마감 16:30; 후원은 시간제 해설 관람)",
+  "ja": "冬期 09:00–17:30（最終入場 16:30。秘苑（後苑）は時間指定のガイドツアーのみ）",
+  "zh": "冬季 09:00–17:30（最后入场 16:30；后苑（秘苑）须按场次跟随讲解参观）"
+ },
+ "09:00–18:30 in summer (last entry 17:30; Secret Garden by timed guided tour)": {
+  "ko": "여름에는 09:00–18:30 (입장 마감 17:30; 후원은 시간제 해설 관람)",
+  "ja": "夏期 09:00–18:30（最終入場 17:30。秘苑（後苑）は時間指定のガイドツアーのみ）",
+  "zh": "夏季 09:00–18:30（最后入场 17:30；后苑（秘苑）须按场次跟随讲解参观）"
  },
  "09:00–18:00 (Secret Garden by timed guided tour)": {
   "ko": "09:00–18:00 (후원은 시간제 가이드 투어로 관람)",
@@ -44,6 +64,16 @@
   "ja": "大きな庭園と池があり、昌徳宮につながる静かな宮殿です。夕方がきれいです。",
   "zh": "一座安静的宫殿，拥有大型花园和池塘，与昌德宫相连。傍晚时分非常美丽。"
  },
+ "09:00–17:30 in winter, guided tours only on most days": {
+  "ko": "겨울에는 09:00–17:30, 대부분의 날에 가이드 투어로만 관람 가능",
+  "ja": "冬期 09:00–17:30、ほとんどの日はガイドツアーのみ",
+  "zh": "冬季 09:00–17:30，多数日期仅限参加导游团参观"
+ },
+ "09:00–18:30 in summer, guided tours only on most days": {
+  "ko": "여름에는 09:00–18:30, 대부분의 날에 가이드 투어로만 관람 가능",
+  "ja": "夏期 09:00–18:30、ほとんどの日はガイドツアーのみ",
+  "zh": "夏季 09:00–18:30，多数日期仅限参加导游团参观"
+ },
  "09:00–18:00, guided tours only (free, self-guided on Saturdays)": {
   "ko": "09:00–18:00, 가이드 투어로만 관람 가능해요 (토요일은 무료 자유 관람)",
   "ja": "09:00–18:00、ガイドツアーのみ（土曜日は無料、自由観覧）",
@@ -59,15 +89,20 @@
   "ja": "〜10:00–23:00（展望台、季節により変動あり）",
   "zh": "~10:00–23:00（观景台；开放时间随季节变动）"
  },
- "Take the Namsan cable car up; sunset and night views over the city. The plaza is open even when the deck isn't.": {
-  "ko": "남산 케이블카를 타고 올라가 보세요. 서울의 일몰과 야경을 감상할 수 있습니다. 전망대가 닫혀 있어도 광장은 열려 있습니다.",
-  "ja": "南山ケーブルカーに乗って上へ。街の夕日と夜景を楽しめます。展望台が閉まっていても広場は開いています。",
-  "zh": "乘坐南山缆车上山；欣赏城市日落和夜景。即使观景台关闭，广场依然开放。"
+ "the observatory is closed for renovation from January through March 2027": {
+  "ko": "전망대는 2027년 1월부터 3월까지 공사로 휴관합니다",
+  "ja": "展望台は2027年1月から3月まで改修工事のため閉鎖されます",
+  "zh": "观景台于2027年1月至3月因装修闭馆"
  },
- "~10:00–22:00 (last entry 21:00)": {
-  "ko": "~10:00–22:00 (입장 마감 21:00)",
-  "ja": "~10:00–22:00（最終入場 21:00）",
-  "zh": "~10:00–22:00（最后入场时间 21:00）"
+ "Take the Namsan cable car up; sunset and night views over the city. The plaza cafés and Namsan's free viewpoints are open even when the deck isn't.": {
+  "ko": "남산 케이블카를 타고 올라가세요. 도시 위로 펼쳐지는 일몰과 야경이 멋집니다. 전망대 데크가 닫혀 있어도 광장 카페와 남산의 무료 전망 포인트는 열려 있습니다.",
+  "ja": "南山ケーブルカーに乗って上へ。街並みに沈む夕日と夜景が広がります。展望デッキが閉まっていても、広場のカフェや南山の無料の眺望スポットは開いています。",
+  "zh": "乘南山缆车上山，俯瞰城市的日落与夜景。即使观景台关闭，广场咖啡厅和南山的免费观景处依然开放。"
+ },
+ "~10:30–22:00 (last entry 21:00)": {
+  "ko": "~10:30–22:00 (입장 마감 21:00)",
+  "ja": "~10:30–22:00 (最終入場 21:00)",
+  "zh": "~10:30–22:00 (最后入场 21:00)"
  },
  "Observation deck on floors 117–123 of Korea's tallest building, at Jamsil. Glass floor and skywalk.": {
   "ko": "잠실에 위치한 대한민국 최고층 건물의 117~123층 전망대입니다. 유리 바닥과 스카이워크가 있습니다.",
@@ -334,6 +369,11 @@
   "ja": "韓国の最高峰。山頂トレイル（Seongpanak/Gwaneumsa）には厳しい入場締め切り時間があり、予約が必要な場合もあるので、出発前に確認してください。",
   "zh": "韩国最高峰。山顶步道（Seongpanak/Gwaneumsa）设有严格的入场截止时间，可能需要预约——出发前请务必确认。"
  },
+ "09:30–17:30 (Wed & Sat to 21:00)": {
+  "ko": "09:30–17:30 (수요일 및 토요일은 21:00까지)",
+  "ja": "09:30–17:30 (水・土曜は21:00まで)",
+  "zh": "09:30–17:30 (周三与周六至21:00)"
+ },
  "Korea's vast flagship museum in Yongsan — free permanent galleries, the famous gold crowns and the Pensive Bodhisattva. Closed Jan 1, Seollal & Chuseok.": {
   "ko": "용산에 있는 한국의 거대 대표 박물관 — 무료 상설 전시실, 유명한 금관, 반가사유상. 1월 1일, 설날, 추석 휴관.",
   "ja": "龍山にある韓国の巨大なフラッグシップミュージアム — 無料の常設展示室、有名な金冠、半跏思惟像。1月1日、ソルラル（旧正月）、チュソク（秋夕）休館。",
@@ -344,10 +384,15 @@
   "ja": "09:00–18:00（最終入場 17:30）",
   "zh": "09:00–18:00（最晚入场 17:30）"
  },
- "The former presidential compound behind Gyeongbokgung, opened to the public in 2022. Free, but reserve a time slot online — slots fill up.": {
-  "ko": "2022년에 일반에 공개된 경복궁 뒤편의 전 대통령 관저입니다. 무료이지만 온라인으로 시간대를 예약하셔야 하며, 자리가 빨리 찹니다.",
-  "ja": "2022年に一般公開された景福宮の裏にある元大統領官邸です。無料ですが、オンラインで時間枠の予約が必要です。すぐに埋まります。",
-  "zh": "景福宫背后曾用作总统府的建筑群，于2022年对公众开放。免费参观，但须在线预约时段——名额有限，容易额满。"
+ "it is the President's office again; public tours stopped in August 2025 and no reopening date has been announced": {
+  "ko": "다시 대통령 집무실로 쓰이면서 2025년 8월부터 일반 관람이 중단됐고, 재개일은 아직 발표되지 않았습니다",
+  "ja": "再び大統領執務室になりました。2025年8月に一般公開が停止され、再開日は発表されていません",
+  "zh": "这里再次成为总统办公室。2025年8月起停止公众参观，重新开放日期尚未公布"
+ },
+ "The presidential compound behind Gyeongbokgung. Seochon, Tongin Market and the National Folk Museum are all a short walk away.": {
+  "ko": "경복궁 뒤편에 있는 대통령 집무 공간입니다. 서촌, 통인시장, 국립민속박물관이 모두 도보로 가까운 거리에 있습니다.",
+  "ja": "景福宮の背後にある大統領官邸の敷地。西村、通仁市場、国立民俗博物館へはすべて歩いてすぐです。",
+  "zh": "景福宫背后的总统府大院。西村、通仁市场和国立民俗博物馆都在步行可达的范围内。"
  },
  "Grounds ~04:00–21:00 (free)": {
   "ko": "경내 ~04:00–21:00 (무료)",
@@ -584,6 +629,11 @@
   "ja": "仁川（インチョン）の未来的な松島（ソンド）のスカイラインを縫うように広がる洗練されたウォーターフロント公園。カヤック、水上タクシー、月明かりの下の遊歩道を楽しめます。乗り継ぎの散策に空港近くでおすすめです。",
   "zh": "穿梭于仁川未来感松岛（Songdo）天际线的时尚滨水公园——皮划艇、水上巴士和月光长廊。靠近机场，适合中转时漫步。"
  },
+ "09:00–20:00 in winter": {
+  "ko": "겨울에는 09:00–20:00",
+  "ja": "冬期は 09:00–20:00",
+  "zh": "冬季 09:00–20:00"
+ },
  "09:00–21:00 (Nov–Mar to 20:00)": {
   "ko": "09:00–21:00 (11~3월 20:00까지)",
   "ja": "09:00–21:00（11〜3月は20:00まで）",
@@ -593,6 +643,11 @@
   "ko": "정원과 공예품이 있는 복원된 전통 hanok 가옥 5채로 무료 입장 가능하며 명동에서 도보로 가까운 거리에 있어 옛 서울의 분위기를 쉽게 느낄 수 있습니다.",
   "ja": "庭園と工芸品がある復元された伝統的な hanok 家屋5棟で、入場無料、明洞から徒歩すぐの距離にあり、古き良きソウルの雰囲気を手軽に味わえます。",
   "zh": "五栋经过修复的传统 hanok 房屋，带有一个花园和工艺品展示，免费入场，距离明洞仅几步之遥——轻松体验老首尔的风情。"
+ },
+ "09:30–17:00 in winter": {
+  "ko": "겨울에는 09:30–17:00",
+  "ja": "冬期は 09:30–17:00",
+  "zh": "冬季 09:30–17:00"
  },
  "09:30–18:00 (Nov–Feb to 17:00)": {
   "ko": "09:30–18:00 (11~2월 17:00까지)",
@@ -819,6 +874,11 @@
   "ja": "安国駅のすぐそばの無料の博物館。陶磁器、刺繍、螺鈿漆器を暖かい館内で見られます。月曜休館。",
   "zh": "安国站旁的免费博物馆，在温暖的室内看陶瓷、刺绣和螺钿漆器。周一闭馆。"
  },
+ "The national modern art museum, next to Gyeongbokgung.": {
+  "ko": "경복궁 옆 국립현대미술관이에요.",
+  "ja": "景福宮のすぐ隣にある国立の現代美術館です。",
+  "zh": "紧邻景福宫的国立现代美术馆。"
+ },
  "Free, in a 1912 stone bank across from Shinsegae. Closed Mondays.": {
   "ko": "신세계 백화점 건너편의 1912년 석조 은행 건물에 위치한 무료 박물관이에요. 월요일 휴무.",
   "ja": "無料、新世界百貨店の向かいにある1912年築の石造りの銀行建築を利用した施設。月曜定休。",
@@ -828,6 +888,36 @@
   "ko": "옛 대법원 건물에 있는 현대 미술관이며, 대부분 무료입니다. 월요일은 휴관입니다.",
   "ja": "旧最高裁判所ビルにある現代美術館で、ほとんど無料です。月曜定休。",
   "zh": "位于旧最高法院大楼内的当代美术馆，大多免费。周一闭馆。"
+ },
+ "The basement food hall: noodles, dumplings and banchan to eat there, straight from the subway.": {
+  "ko": "지하 식품관 — 국수, 만두, 반찬을 바로 먹을 수 있고 지하철역과 이어져요.",
+  "ja": "地下のフードホール。麺や餃子、おかずをその場で食べられ、地下鉄駅と直結しています。",
+  "zh": "地下美食馆：面条、饺子和小菜都能现场吃，直通地铁站。"
+ },
+ "Korea's oldest department store — food hall below, restaurants above.": {
+  "ko": "한국에서 가장 오래된 백화점 — 아래층은 식품관, 위층은 식당가예요.",
+  "ja": "韓国最古のデパート。地下はフードホール、上の階はレストラン街です。",
+  "zh": "韩国历史最悠久的百货公司，楼下是美食馆，楼上是餐厅。"
+ },
+ "Free and huge; the main halls are indoors. Closed Mondays.": {
+  "ko": "무료이고 아주 넓어요. 주요 전시실은 실내예요. 월요일 휴관.",
+  "ja": "無料でとても広く、主な展示室は屋内です。月曜休館。",
+  "zh": "免费且面积很大，主要展厅在室内。周一闭馆。"
+ },
+ "Restaurants, a cinema and hobby shops on top of Yongsan Station.": {
+  "ko": "용산역 바로 위에 있어요. 식당, 영화관, 취미용품 매장이 모여 있어요.",
+  "ja": "龍山駅の真上にあり、レストラン、映画館、ホビーショップがそろっています。",
+  "zh": "就在龙山站楼上，有餐厅、电影院和模型玩具店。"
+ },
+ "A mall built around an indoor garden, with a famous food hall, linked to the subway.": {
+  "ko": "실내 정원을 둘러싼 백화점이에요. 식품관이 유명하고 지하철과 이어져요.",
+  "ja": "屋内庭園を囲むように建てられたデパート。フードホールが有名で、地下鉄と直結しています。",
+  "zh": "围绕室内花园而建的百货，美食馆很有名，直通地铁。"
+ },
+ "Aquarium, restaurants and shops under the tower, linked to Jamsil Station.": {
+  "ko": "타워 아래에 아쿠아리움, 식당, 상점이 모여 있고 잠실역과 이어져요.",
+  "ja": "タワーの下に水族館、レストラン、ショップがあり、蚕室駅と直結しています。",
+  "zh": "塔楼下有水族馆、餐厅和商店，直通蚕室站。"
  },
  "Sauna + sleeping rooms; bring cash, settle the wristband on the way out.": {
   "ko": "사우나 + 수면실이에요. 현금을 챙기시고 나갈 때 팔찌로 정산해요.",
@@ -2354,10 +2444,10 @@
   "ja": "東宮と月池 (夜景)",
   "zh": "东宫与月池 (夜景)"
  },
- "KTX to Singyeongju Stn (~2 hr from Seoul), then city bus/taxi; the central sites are close together.": {
-  "ko": "서울에서 KTX를 타고 신경주역까지 약 2시간 소요되며, 시내버스나 택시를 타면 됩니다. 주요 명소들이 서로 가까이에 있습니다.",
-  "ja": "ソウルから KTXで新慶州駅まで約 2時間、その後は市内バスやタクシーを利用します。中心部の名所は互いに近い距離にあります。",
-  "zh": "从首尔乘坐 KTX 到新庆州 站约需 2 小时，然后搭乘市内公交或出租车；核心景点彼此相距很近。"
+ "KTX to Gyeongju Station (~2 hr from Seoul), then city bus/taxi; the central sites are close together.": {
+  "ko": "KTX를 타고 경주역으로 이동(서울에서 약 2시간 소요)한 후, 시내버스나 택시를 이용하세요. 주요 명소들은 서로 가까이 있습니다.",
+  "ja": "KTXで慶州駅へ（ソウルから約2時間）、その後市内バスまたはタクシー。中心部の見どころは互いに近いです。",
+  "zh": "乘坐KTX到慶州站（从首尔出发约2小时），然后换乘市内公交或出租车；核心景点都很近。"
  },
  "Silla tombs, Bulguksa, and the night-lit Wolji Pond.": {
   "ko": "신라 왕릉, 불국사, 야간 조명이 켜지는 월지.",
@@ -2539,10 +2629,10 @@
   "ja": "屋台からミシュランまで — どこにでもあります。",
   "zh": "从街头小吃摊到米其林 — 到处都有。"
  },
- "**N Seoul Tower sits on top of Namsan.** From **Myeongdong Station**, ride the **Namsan circular bus 01A or 01B** up to the tower, or walk about 10 min from Exit 3 to the **Namsan Cable Car**. Walking up is a steep 30–40 min.": {
-  "ko": "**N서울타워는 남산 꼭대기에 있습니다.** **명동역**에서 **남산 순환버스 01A 또는 01B**를 타고 타워까지 가거나, 3번 출구에서 **남산 케이블카** 타는 곳까지 10분 정도 걸어가세요. 걸어 올라가면 가파른 길로 30–40분 정도 걸립니다.",
-  "ja": "**Nソウルタワーは南山（ナムサン）のてっぺんにあります。** **明洞（ミョンドン）駅**から**南山循環バス01Aまたは01B**に乗ってタワーまで行くか、3番出口から**南山ケーブルカー**まで約10分歩いてください。歩いて登る場合は、急な坂道を30〜40分ほどかかります。",
-  "zh": "**N首尔塔位于南山之巅。** 从**明洞站**3号出口出发，可以乘坐**南山循环巴士01A或01B**直达首尔塔，或者步行约10分钟前往**南山缆车**。步行上山是一段陡峭的30–40分钟路程。"
+ "**N Seoul Tower sits on top of Namsan.** From **Chungmuro Station Exit 2**, ride the **Namsan circular bus 01A or 01B** up to the tower, or walk about 10 min from **Myeongdong Station Exit 3** to the **Namsan Cable Car**. Walking up is a steep 30–40 min.": {
+  "ko": "**N서울타워는 남산 정상에 있습니다.** **충무로역 2번 출구**에서 **남산 순환버스 01A 또는 01B**를 타고 타워까지 가시거나, **명동역 3번 출구**에서 **남산 케이블카**까지 약 10분 정도 걸어가세요. 걸어서 올라가면 가파른 길로 30~40분 정도 걸립니다.",
+  "ja": "**Nソウルタワー（N Seoul Tower）は南山（ナムサン）の山頂にあります。** **忠武路駅2番出口**から**南山循環バス01Aまたは01B**に乗ってタワーまで行くか、**明洞駅3番出口**から**南山ケーブルカー（Namsan Cable Car）**まで約10分歩いてください。歩いて上る場合は、急な坂道を30〜40分ほどかかります。",
+  "zh": "**N首尔塔坐落在南山山顶。** 从**忠武路站2号出口**乘坐**南山循环巴士01A或01B**到首尔塔，或者从**明洞站3号出口**步行约10分钟到**南山缆车**。步行上山是一段陡峭的30-40分钟路程。"
  },
  "**Naksan Park and Ihwa Mural Village are on a steep hill.** From **Hyehwa Station Exit 2** it is a 15–20 min uphill walk; the **Jongno 03** village bus goes most of the way up.": {
   "ko": "**낙산공원과 이화벽화마을은 가파른 언덕 위에 있어요.** **혜화역 2번 출구**에서 오르막으로 15~20분 걸어요. **종로03** 마을버스를 타면 거의 다 올라가요.",
@@ -2764,20 +2854,20 @@
   "ja": "公共交通（T-money、乗り換え、パス）",
   "zh": "公共交通（T-money、换乘、通票）"
  },
- "**T-money / Cashbee card** — buy + **cash-charge** at any convenience store (~₩2,500 card). Works on all buses, subways, and most taxis.": {
-  "ko": "**T-money / Cashbee card**(티머니/캐시비 카드) — 편의점에서 구입 후 **현금 충전** (~₩2,500 카드). 모든 버스, 지하철, 대부분의 택시에서 사용 가능합니다.",
-  "ja": "**T-money / Cashbee card**（Tmoney / Cashbee カード） — どのコンビニでも購入と**現金チャージ**が可能（カード代約₩2,500）。すべてのバス、地下鉄、ほとんどのタクシーで使えます。",
-  "zh": "**T-money / Cashbee card**（T-money / Cashbee卡）——可在任意便利店购买并**现金充值**（卡费约₩2,500）。适用于所有公交车、地铁和大多数出租车。"
+ "**T-money / Cashbee card** — buy it (₩3,000–5,000) and top it up at any convenience store, in cash. Works on all buses, subways, and most taxis.": {
+  "ko": "**티머니·캐시비 카드** — 편의점에서 현금으로 사고(₩3,000–5,000) 충전하세요. 모든 버스, 지하철, 대부분의 택시에서 사용 가능합니다.",
+  "ja": "**T-money / Cashbee card** — コンビニで現金で購入（₩3,000–5,000）し、チャージします。すべてのバス、地下鉄、ほとんどのタクシーで使えます。",
+  "zh": "**T-money / Cashbee card** — 在任意便利店用现金购买（₩3,000–5,000）并充值。适用于所有公交车、地铁和大多数出租车。"
  },
- "Some subway lines accept **contactless foreign Visa/Mastercard** at open-loop gates, but coverage is partial — don't rely on it.": {
-  "ko": "일부 지하철 노선은 개방형 개집에서 **컨택리스 해외 비자/마스터카드**를 지원하지만, 적용 범위가 일부에 불과하므로 전적으로 의존하지 마세요.",
-  "ja": "一部の地下鉄路線では、改札口で**コンタクトレス対応の海外発行Visa/Mastercard**が使えますが、対応エリアは一部のみのため、頼りすぎないようにしましょう。",
-  "zh": "部分地铁线路的无障碍闸机支持**境外非接触式Visa/Mastercard**，但覆盖范围有限，请勿完全依赖。"
+ "**Foreign Visa and Mastercard** now work at the new ticket machines on Seoul subway **Lines 1–8** — to buy a ticket or top up a transit card.": {
+  "ko": "이제 서울 지하철 **1–8호선**의 새로운 티켓 발권기에서 **해외 Visa 및 Mastercard**를 사용할 수 있습니다. 승차권을 구매하거나 교통카드를 충전할 때 이용하세요.",
+  "ja": "ソウル地下鉄**1–8号線**の新しい券売機で**海外発行のVisaおよびMastercard**が使えるようになりました。乗車券の購入や交通系ICカードのチャージに利用できます。",
+  "zh": "现在首尔地铁**1–8号线**的新售票机支持**外国Visa和Mastercard**，可用于购买车票或给交通卡充值。"
  },
- "Inserting a foreign card into the bus reader — most do **not** take foreign cards directly.": {
-  "ko": "버스 단말기에 해외 카드 꼽기 — 대부분 해외 카드를 직접 받지 **않습니다**.",
-  "ja": "バスのリーダーに海外カードを挿し込む — ほとんどのバスは海外カードを直接**受け付けません**。",
-  "zh": "将境外卡插入公交车刷卡机——大多数**不**直接接受境外卡。"
+ "Tapping a foreign card on the bus reader or the subway gate — don't count on it; use a transit card.": {
+  "ko": "버스 단말기나 지하철 개찰구에 해외 카드를 바로 찍는 것 — 안 되는 경우가 많으니 교통카드를 쓰세요.",
+  "ja": "バスの読取機や地下鉄の改札に海外カードを直接タッチすること — 使えないことが多いので、交通カードをご利用ください。",
+  "zh": "在公交读卡器或地铁闸机上直接刷境外卡 — 多半刷不了，请使用交通卡。"
  },
  "Forgetting to **tap OUT** — on buses and transfers you must tap when leaving, or you lose the **free 30-minute transfer discount** and can be overcharged.": {
   "ko": "**하차 태그**를 잊지 마세요 — 버스와 환승 시 내릴 때 태그해야 하며, 그렇지 않으면 **30분 무료 환승 할인**을 받지 못하고 초과 요금이 부과될 수 있습니다.",
@@ -2789,10 +2879,10 @@
   "ja": "1枚のカードを2人で共用すること — 乗車する人はそれぞれ**自分専用の**カードが必要です。",
   "zh": "两人共用一张卡 — 每位乘客都需要有**自己的**卡。"
  },
- "Tap IN and OUT every ride. Heavy travel for a few days? Look at the **Climate Card** (Seoul unlimited, ~₩65,000/30 days) or **K-Pass** (spend rebate). Refund a T-money balance (≤₩20,000, ₩500 fee) at convenience stores; the card deposit isn't refundable.": {
-  "ko": "매번 탈 때마다 승·하차 태그를 하세요. 며칠 동안 이동이 많으신가요? **기후동행카드**(서울시 무제한, 약 ₩65,000/30일)나 **K-패스**(지출 환급)를 알아보세요. T-money 잔액 환불(₩20,000 이하, ₩500 수수료)은 편의점에서 가능하며, 카드 보증금은 환불되지 않습니다.",
-  "ja": "乗車時と降車時は毎回タッチしてください。数日間たくさん移動しますか？**気候同行カード**（ソウル市乗り放題、約 ₩65,000/30日）や **K-Pass**（利用額還元）を検討してみてください。T-moneyの残高払い戻し（₩20,000以下、手数料 ₩500）はコンビニで可能です。カードのデポジットは返金されません。",
-  "zh": "每次乘车都要刷卡进站和出站。几天内行程较多？了解一下**气候同行卡**（首尔无限次乘车，约 ₩65,000/30天）或 **K-Pass**（消费返利）。在便利店可退还 T-money 余额（≤₩20,000，手续费 ₩500）；卡片押金不予退还。"
+ "Tap IN and OUT every ride. Heavy travel for a few days? Look at the visitor **Climate Card**: unlimited Seoul subway and buses, ₩5,000 for 1 day, ₩10,000 for 3 days, ₩20,000 for 7 days. Refund a T-money balance (≤₩20,000, ₩500 fee) at convenience stores; the card deposit isn't refundable.": {
+  "ko": "매번 탈 때마다 승하차 태그를 하세요. 며칠 동안 이동이 많으신가요? 관광객용 **Climate Card**(기후동행카드)를 확인해 보세요: 서울 지하철과 버스 무제한, 1일권 ₩5,000, 3일권 ₩10,000, 7일권 ₩20,000입니다. 편의점에서 T-money 잔액(₩20,000 이하, 수수료 ₩500)을 환불받으세요. 카드 보증금은 환불되지 않습니다.",
+  "ja": "乗車時と降車時に毎回タッチしてください。数日間たくさん移動しますか？観光客向けの**Climate Card**（気候同行カード）を検討してみてください：ソウルの地下鉄とバスが乗り放題、1日券₩5,000、3日券₩10,000、7日券₩20,000です。T-moneyの残高（₩20,000以下、手数料₩500）はコンビニで払い戻せます。カードのデポジットは返金されません。",
+  "zh": "每次乘车都要刷进和刷出。要在几天内密集出行？了解一下游客版**Climate Card**（气候同行卡）：首尔地铁和公交无限次乘车，1日券₩5,000，3日券₩10,000，7日券₩20,000。可在便利店退还T-money余额（≤₩20,000，手續費₩500）；卡押金不予退还。"
  },
  "Taxi (and avoiding overcharges)": {
   "ko": "택시 (요금 바가지 피하기)",
@@ -3474,10 +3564,10 @@
   "ja": "**CatchTable Global** (EN/JA/ZH、海外カード対応). Tablingのウェイティングには、**現地キオスクの「Foreigner」/ QR**オプションをご利用ください。",
   "zh": "**CatchTable Global** (EN/JA/ZH、支持外卡)。对于 Tabling 排队，请使用**现场自助机的“Foreigner” / QR**选项。"
  },
- "Call the restaurant, ask your hotel concierge to book, or simply **walk in and wait** (많은 곳이 워크인 가능).": {
-  "ko": "식당에 전화하거나, 호텔 컨시어지에게 예약을 부탁하거나, 아니면 그냥 **들어가서 기다리세요**(많은 곳이 워크인 가능).",
-  "ja": "レストランに電話するか、ホテルのコンシェルジュに予約を頼むか、あるいは単に**入店して待ちます**(多くの場所でウォークインが可能/많은 곳이 워크인 가능)。",
-  "zh": "致电餐厅，请酒店礼宾部帮忙预订，或者直接**进店等位**(많은 곳이 워크인 가능)。"
+ "Call the restaurant, ask your hotel concierge to book, or simply **walk in and wait** (most places take walk-ins).": {
+  "ko": "식당에 전화하거나, 호텔 프런트 직원에게 예약을 부탁하거나, 아니면 그냥 **가서 기다리세요** (대부분의 곳은 예약 없이 갈 수 있습니다).",
+  "ja": "レストランに電話するか、ホテルのコンシェルジュに予約を頼むか、またはそのまま**お店に行って待ちます**（ほとんどの場所は予約なしで入れます）。",
+  "zh": "给餐厅打电话，请酒店礼宾部帮忙预订，或者直接**到店排队**（大部分店不预约也能进）。"
  },
  "Online shopping & checkout": {
   "ko": "온라인 쇼핑 및 결제",
@@ -4059,10 +4149,10 @@
   "ja": "🚕 **タクシー**はここで安く利用できます。仏国寺から中心部まで手頃な料金です。",
   "zh": "🚕 **出租车**在这里很便宜，从佛国寺到市中心只需适度的费用。"
  },
- "🚄 **KTX arrives at Singyeongju**, which is outside town — take bus 700 or a taxi for the last 20 minutes.": {
-  "ko": "🚄 **KTX는 신경주역(Singyeongju)에 도착하며**, 시내에서 벗어나 있습니다. 마지막 20분은 700번 버스나 택시를 타세요.",
-  "ja": "🚄 **KTXは新慶州（Singyeongju）に到着します**。ここは市街地の外にあるため、最後の20分間は700番のバスかタクシーを利用してください。",
-  "zh": "🚄 **KTX到达新庆州（Singyeongju）**，该站位于市外——最后20分钟请乘坐700路公交车或出租车。"
+ "🚄 **KTX arrives at Gyeongju Station** (formerly Singyeongju), which is outside town — take bus 700 or a taxi for the last 20 minutes.": {
+  "ko": "🚄 **KTX는 경주역(옛 신경주역)에 도착합니다.** 시내에서 떨어져 있으니 마지막 20분은 700번 버스나 택시를 타세요.",
+  "ja": "🚄 **KTXは慶州駅（Gyeongju Station、旧・新慶州駅）に到着します。** 市街地の外にあるため、最後の20分間は700番のバスかタクシーをご利用ください。",
+  "zh": "🚄 **KTX抵达Gyeongju Station（庆州站，原名新庆州站）**，该站位于市中心外——最后20分钟请乘坐700路公交车或出租车。"
  },
  "Seokguram Grotto is up the mountain behind Bulguksa; the connecting bus runs infrequently, so check the return time before you go up.": {
   "ko": "석굴암은 불국사 뒤편 산 위에 있어요. 연결 버스가 자주 다니지 않으니 올라가기 전에 돌아오는 시간을 꼭 확인하세요.",
@@ -4753,40 +4843,5 @@
   "ko": "_역 이름을 알려 주시면 지금 다니는 열차를 보여 드릴게요._",
   "ja": "_駅名を教えていただければ、今走っている列車をお見せします。_",
   "zh": "_告诉我您在哪个车站，我来查现在还有哪些车。_"
- },
- "The national modern art museum, next to Gyeongbokgung.": {
-  "ko": "경복궁 옆 국립현대미술관이에요.",
-  "ja": "景福宮のすぐ隣にある国立の現代美術館です。",
-  "zh": "紧邻景福宫的国立现代美术馆。"
- },
- "The basement food hall: noodles, dumplings and banchan to eat there, straight from the subway.": {
-  "ko": "지하 식품관 — 국수, 만두, 반찬을 바로 먹을 수 있고 지하철역과 이어져요.",
-  "ja": "地下のフードホール。麺や餃子、おかずをその場で食べられ、地下鉄駅と直結しています。",
-  "zh": "地下美食馆：面条、饺子和小菜都能现场吃，直通地铁站。"
- },
- "Korea's oldest department store — food hall below, restaurants above.": {
-  "ko": "한국에서 가장 오래된 백화점 — 아래층은 식품관, 위층은 식당가예요.",
-  "ja": "韓国最古のデパート。地下はフードホール、上の階はレストラン街です。",
-  "zh": "韩国历史最悠久的百货公司，楼下是美食馆，楼上是餐厅。"
- },
- "Free and huge; the main halls are indoors. Closed Mondays.": {
-  "ko": "무료이고 아주 넓어요. 주요 전시실은 실내예요. 월요일 휴관.",
-  "ja": "無料でとても広く、主な展示室は屋内です。月曜休館。",
-  "zh": "免费且面积很大，主要展厅在室内。周一闭馆。"
- },
- "Restaurants, a cinema and hobby shops on top of Yongsan Station.": {
-  "ko": "용산역 바로 위에 있어요. 식당, 영화관, 취미용품 매장이 모여 있어요.",
-  "ja": "龍山駅の真上にあり、レストラン、映画館、ホビーショップがそろっています。",
-  "zh": "就在龙山站楼上，有餐厅、电影院和模型玩具店。"
- },
- "A mall built around an indoor garden, with a famous food hall, linked to the subway.": {
-  "ko": "실내 정원을 둘러싼 백화점이에요. 식품관이 유명하고 지하철과 이어져요.",
-  "ja": "屋内庭園を囲むように建てられたデパート。フードホールが有名で、地下鉄と直結しています。",
-  "zh": "围绕室内花园而建的百货，美食馆很有名，直通地铁。"
- },
- "Aquarium, restaurants and shops under the tower, linked to Jamsil Station.": {
-  "ko": "타워 아래에 아쿠아리움, 식당, 상점이 모여 있고 잠실역과 이어져요.",
-  "ja": "タワーの下に水族館、レストラン、ショップがあり、蚕室駅と直結しています。",
-  "zh": "塔楼下有水族馆、餐厅和商店，直通蚕室站。"
  }
 }

@@ -535,10 +535,10 @@ async function trySubwayGraph(from: string, to: string, dir: string, ends?: [Loc
     const AREX_FARE: [RegExp, number][] = [
       [/김포공항/, 3750],
       [/마곡나루|계양|검암/, 4050],
-      [/홍대입구|디지털미디어시티|공덕/, 4450],
+      [/홍대입구|디지털미디어시티|공덕/, 4650],
     ];
     const fareWon = airportLeg
-      ? (AREX_FARE.find(([re]) => re.test(/인천공항/.test(airportLeg.to) ? airportLeg.from : airportLeg.to))?.[1] ?? 4750)
+      ? (AREX_FARE.find(([re]) => re.test(/인천공항/.test(airportLeg.to) ? airportLeg.from : airportLeg.to))?.[1] ?? 4750) + (/2터미널/.test(`${airportLeg.to}${airportLeg.from}`) ? 600 : 0)
       : route.fareWon;
     // The Sinbundang Line bills its own surcharge on top of the metro fare — ₩700
     // more between Gangnam and Sinsa — and the gate is where people find out.
@@ -547,7 +547,7 @@ async function trySubwayGraph(from: string, to: string, dir: string, ends?: [Loc
       : "";
 
     const arexNote = airportLeg
-      ? "\n✈️ _That fare is the all-stop AREX train. The non-stop Express (Seoul Station → T1, 43 min) is about ₩11,000 and needs a seat reservation._"
+      ? "\n✈️ _That fare is the all-stop AREX train. The non-stop Express (Seoul Station → T1, 43 min) is ₩13,000 booked ahead and needs a seat reservation._"
       : "";
 
     const head =
@@ -847,7 +847,7 @@ export const getTransitRoute: ToolDef = {
 
     // Intercity (e.g. Seoul→Busan) is beyond city subway/bus — ground it with
     // KTX/SRT/express-bus/flight guidance + booking links instead of a bogus walk.
-    const ic = detectIntercity(from, to);
+    const ic = detectIntercity(cjkToKorean(from), cjkToKorean(to));
     if (ic) {
       const far = (ic.dest ?? ic.origin)!.label;
       return ok(await renderIntercity(from, to, ic), [

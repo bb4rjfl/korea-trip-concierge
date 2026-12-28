@@ -64,3 +64,26 @@ export async function kakaoKeyword(query: string): Promise<KakaoPlace | undefine
     return undefined;
   }
 }
+
+const pairs = (s: string): Set<string> => {
+  const t = s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+  return new Set(Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2)));
+};
+
+/**
+ * Is there such a place on the map? `undefined` when we could not ask.
+ *
+ * A model asked for rainy-day ideas with children offered the Seoul Animation
+ * Center, which is no longer there. A guidebook remembers places that closed;
+ * the map does not list them.
+ */
+export async function onTheMap(name: string): Promise<boolean | undefined> {
+  const q = (name ?? "").replace(/\([^)]*\)/g, " ").replace(/[·&]/g, " ").replace(/\s+/g, " ").trim();
+  if (!q || !hasKey("KAKAO_REST_API_KEY")) return undefined;
+  const place = await kakaoKeyword(q);
+  if (!place) return cache.get(q) === null ? false : undefined;
+  const want = pairs(q);
+  const got = pairs(place.name);
+  const shared = [...want].filter((p) => got.has(p)).length;
+  return shared / Math.max(1, Math.min(want.size, got.size)) >= 0.5;
+}

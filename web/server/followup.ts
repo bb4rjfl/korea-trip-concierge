@@ -107,6 +107,8 @@ function swapped(text: string): string | undefined {
 function isAPlace(name: string): boolean {
   // The name and nothing else: 明洞への行き方 has a place in it and is not one.
   if (has(WAY, name) || has(OPEN, name)) return false;
+  // "그럼 근처에 갈 만한 실내는?" describes somewhere; it does not name it.
+  if (/근처|주변|만한|실내|야외|비슷|다음|近く|周辺|室内|屋内|附近|周边|\b(?:near(?:by)?|indoors?|outdoors?|similar|next|around)\b/i.test(name)) return false;
   return Boolean(resolvePlaceCoord(name) ?? landmarkNamed(name) ?? resolveStationKo(name) ?? (name.length <= 12 ? findCity(name) : undefined));
 }
 

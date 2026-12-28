@@ -126,8 +126,8 @@ function rank(nodes: Node[], wanted: string): Node[] {
     // A loose match invents journeys: "Jeju" scored well enough against 제천 and
     // produced a train timetable to an island with no railway. Require the names
     // to actually contain one another — which also keeps "Seoul" on 동서울 and
-    // 서울경부, the terminals a Seoul departure really leaves from.
-    const related = en.includes(q) || q.includes(en) || ko.includes(q) || q.includes(ko);
+    // 서울경부 (and "Gyeongju" off 영주, whose spelling is inside it), the terminals a Seoul departure really leaves from.
+    const related = en.includes(q) || q.startsWith(en) || ko.includes(q) || q.startsWith(ko);
     const score = exact ? 1.2 : Math.max(similarity(q, ko), similarity(q, en));
     if (exact || (related && score >= 0.55) || score >= 0.85) scored.push({ node, score: exact ? 1.2 : score });
   }

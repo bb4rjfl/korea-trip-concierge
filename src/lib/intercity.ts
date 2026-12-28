@@ -41,7 +41,7 @@ const CITIES: City[] = [
   { keys: /\bdaegu\b|대구/i, label: "Daegu", options: ["🚄 **KTX / SRT** to Dongdaegu — ~1h45", "🚌 Express bus — ~3h30"] },
   { keys: /\bdaejeon\b|대전/i, label: "Daejeon", options: ["🚄 **KTX / SRT** to Daejeon — ~1h", "🚌 Express bus — ~2h"] },
   { keys: /\bgwangju\b|광주/i, label: "Gwangju", options: ["🚄 **KTX** to Gwangju-Songjeong — ~1h45", "🚌 Express bus — ~3h30"] },
-  { keys: /\bgyeongju\b|경주/i, label: "Gyeongju", options: ["🚄 **KTX** to Singyeongju — ~2h", "🚌 Express bus — ~4h"] },
+  { keys: /\bgyeongju\b|경주/i, label: "Gyeongju", options: ["🚄 **KTX** to Gyeongju Station — ~2h", "🚌 Express bus — ~4h"] },
   { keys: /\bgangneung\b|강릉/i, label: "Gangneung", options: ["🚄 **KTX** (Gangneung line) — ~2h", "🚌 Express bus — ~2h40"] },
   { keys: /\bsokcho\b|속초/i, label: "Sokcho", options: ["🚌 **Express bus** — ~2h20 (no train to Sokcho)", "🚄 KTX to Gangneung then bus"] },
   { keys: /\bjeonju\b|전주/i, label: "Jeonju", options: ["🚄 **KTX** (via Iksan/Jeonju) — ~1h45", "🚌 Express bus — ~2h40"] },

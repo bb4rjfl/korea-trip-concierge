@@ -14,7 +14,7 @@ import { todayKST } from "../lib/holidays.js";
 import { asksAboutMalls, mallsCard } from "../lib/malls.js";
 import { search, confident } from "../lib/retrieval.js";
 import { haversineKm } from "../lib/courses.js";
-import { resolveLandmark, landmarkVerdict } from "../lib/landmarks.js";
+import { cannotVisit, landmarkNamed, resolveLandmark, landmarkVerdict } from "../lib/landmarks.js";
 import { understand, expandQuery, readingNote, shouldAvoid } from "../lib/understand.js";
 import { searchForeignerPois, hasPoiProvider, type PoiPlace } from "../lib/sources/poi.js";
 import {
@@ -589,6 +589,16 @@ function seoulKeyword(area: string, query: string): string {
 // query leads with real marquee sights instead of a current exhibition (Seoul) or
 // a rough romanized POI (non-Seoul) (P-V2, extended to major cities, D-021). A
 // specific neighbourhood or a specific noun ("museums") skips this.
+/** Where a sight we hold hours for stands, so "near the Blue House" is near it. */
+function sightCoord(name?: string): { lat: number; lng: number } | undefined {
+  const l = name ? landmarkNamed(name) : undefined;
+  return l?.lat != null && l.lng != null ? { lat: l.lat, lng: l.lng } : undefined;
+}
+
+/** The marquee sights, less any that nobody can go up or into at the moment. */
+const mustSee = (city: string): string[] | undefined =>
+  CITY_MUSTSEE[city]?.filter((s) => !cannotVisit(/\*\*(.+?)\*\*/.exec(s)?.[1] ?? ""));
+
 const CITY_MUSTSEE: Record<string, string[]> = {
   Seoul: [
     "**Gyeongbokgung Palace** — the grand royal palace + changing-of-the-guard",
@@ -644,7 +654,7 @@ export function cityMustSeeLead(query: string, area: string): string {
   const city = detectMustSeeCity(query, area);
   if (!city) return "";
   return (
-    [`⭐ **${city} must-see**`, ...CITY_MUSTSEE[city].map((s) => `- ${s}`), "", "_More ideas below:_", ""].join("\n") + "\n"
+    [`⭐ **${city} must-see**`, ...(mustSee(city) ?? []).map((s) => `- ${s}`), "", "_More ideas below:_", ""].join("\n") + "\n"
   );
 }
 
@@ -1095,7 +1105,7 @@ export const searchPlaceForeigner: ToolDef = {
         // otherwise 'vegetarian food in Seoul' had nothing to search around once the
         // out-of-town name matches were filtered out.
         const coord =
-          resolvePlaceCoord(area) ?? resolvePlaceCoord(query) ?? findPlaceInText(query) ?? findPlaceInText(area) ?? city;
+          resolvePlaceCoord(area) ?? sightCoord(area) ?? resolvePlaceCoord(query) ?? findPlaceInText(query) ?? findPlaceInText(area) ?? city;
         const found = await searchForeignerPois({
           area: area || searchTerms(query) || query,
           query: what,

@@ -11,6 +11,7 @@
  * keys are pending issuance. Confirm field names against a live response when a
  * key is added — parsers are locked by fixtures in test/sources.test.ts.
  */
+import { landmarkNamed } from "../landmarks.js";
 import { ENV, hasKey } from "../env.js";
 import { fetchJson } from "../http.js";
 import { TtlCache } from "../cache.js";
@@ -120,7 +121,9 @@ function romanizeAddress(ko: string): string {
 
 /** "다미죽 (多味粥)" romanized came out as "Damijuk (多味粥) (다미죽 (多味粥))": the sign needs no gloss of its own. */
 function oneName(ko: string): string {
-  return /^[^(]*[가-힣]/.test(ko) ? ko.replace(/\s*\([^()가-힣]*\)\s*$/, "") : ko;
+  // And the other way round: "田多 (전다)" is 전다 to a driver.
+  const inside = /^[^(가-힣A-Za-z]+\(([가-힣][^()]*)\)\s*$/.exec(ko)?.[1];
+  return inside ?? (/^[^(]*[가-힣]/.test(ko) ? ko.replace(/\s*\([^()가-힣]*\)\s*$/, "") : ko);
 }
 
 export function parseNaver(json: NaverResponse): PoiPlace[] {
@@ -231,7 +234,12 @@ function koreanPlaceName(area?: string): string | undefined {
   const a = (area ?? "").trim();
   if (!a) return undefined;
   if (/[가-힣]/.test(a)) return a;
-  return resolvePlaceCoord(a)?.aliases.find((alias) => /[가-힣]/.test(alias));
+  return (
+    resolvePlaceCoord(a)?.aliases.find((alias) => /[가-힣]/.test(alias)) ??
+    // A sight is an area too: "around the Blue House" had no Korean name here, and
+    // the search for it came back with restaurants in Gangnam.
+    landmarkNamed(a)?.aliases.find((alias) => /[가-힣]/.test(alias))
+  );
 }
 
 /**

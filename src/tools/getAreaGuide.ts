@@ -328,7 +328,7 @@ export const AREAS: Area[] = [
     blurb:
       "The 'museum without walls' — the thousand-year Silla capital, with grassy royal tombs, UNESCO temples, and a floodlit night pond, all on a small, bikeable scale. A history-lover's day or overnight (~2 hr by KTX from Seoul).",
     spots: ["Bulguksa Temple & Seokguram Grotto", "Daereungwon royal tombs (Cheonmachong)", "Cheomseongdae observatory", "Donggung Palace & Wolji Pond (night)"],
-    getThere: "KTX to Singyeongju Stn (~2 hr from Seoul), then city bus/taxi; the central sites are close together.",
+    getThere: "KTX to Gyeongju Station (~2 hr from Seoul), then city bus/taxi; the central sites are close together.",
     interests: { history: "Silla tombs, Bulguksa, and the night-lit Wolji Pond.", food: "Hwangnam-bbang (red-bean pastry) and ssambap set meals." },
   },
   {

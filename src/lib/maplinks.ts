@@ -35,10 +35,18 @@ export function searchableName(name: string): string {
   return raw.replace(/\s*[(（][^)）]*[)）]\s*$/, "").trim() || raw;
 }
 
+/** Brackets end a Markdown link early, and encodeURIComponent leaves them. */
+const enc = (s: string): string => encodeURIComponent(s).replace(/\(/g, "%28").replace(/\)/g, "%29");
+
+/** One link, for a name in the middle of a sentence. */
+export function mapSearchUrl(name: string): string {
+  return `https://map.kakao.com/?q=${enc(searchableName(name))}`;
+}
+
 export function mapLinks(query: string): string {
   const raw = searchableName(query);
   if (!raw) return "";
-  const q = encodeURIComponent(raw);
+  const q = enc(raw);
   return `🗺️ Map: [Kakao Map](https://map.kakao.com/?q=${q}) · [Naver Map](https://map.naver.com/p/search/${q})`;
 }
 

@@ -39,14 +39,26 @@ export interface Landmark {
   aliases: string[];
   /** Machine-readable hours driving the open/closed verdict. */
   hours: HourSpec;
+  /**
+   * Hours for part of the year, when the gate moves with the daylight. At 17:03
+   * on a December evening the palace was "open until 18:00"; it had shut at 17:00.
+   */
+  seasons?: { months: number[]; hours: Interval[]; label: string }[];
   /** Human label shown to the visitor (carries seasonal nuance). */
   hoursLabel: string;
+  /** Weekdays it stays open later. */
+  lateDays?: { days: number[]; close: number };
   /** Weekdays the place is closed (0 = Sun … 6 = Sat). */
   closedDays?: number[];
   /** Human label for the closed days, e.g. "Tuesdays". */
   closedLabel?: string;
   /** One-line visitor note. */
   note: string;
+  /**
+   * Not open to visitors at all for a while — works, or the President moving
+   * back in. Beats every opening hour. Dates are Seoul days, inclusive.
+   */
+  shut?: { from: string; to?: string; why: string };
   /** Hours are seasonal/variable — verdict is a best estimate. */
   approx?: boolean;
   /** Mountain with strict summit-trail entry cutoffs — warn in the afternoon (Y20). */
@@ -65,6 +77,10 @@ export const LANDMARKS: Landmark[] = [
     name: "Gyeongbokgung Palace",
     aliases: ["gyeongbokgung", "gyeongbokgung palace", "gyeongbok palace", "경복궁", "景福宮", "景福宫"],
     hours: [{ open: hm(9), close: hm(18) }],
+    seasons: [
+      { months: [11, 12, 1, 2], hours: [{ open: hm(9), close: hm(17) }], label: "09:00–17:00 in winter (last entry 16:00)" },
+      { months: [6, 7, 8], hours: [{ open: hm(9), close: hm(18, 30) }], label: "09:00–18:30 in summer (last entry 17:30)" },
+    ],
     hoursLabel: "09:00–18:00 (Nov–Feb to 17:00, summer to 18:30)",
     closedDays: [2],
     closedLabel: "Tuesdays",
@@ -77,6 +93,10 @@ export const LANDMARKS: Landmark[] = [
     name: "Changdeokgung Palace",
     aliases: ["changdeokgung", "changdeokgung palace", "창덕궁", "昌德宮", "昌德宫"],
     hours: [{ open: hm(9), close: hm(18) }],
+    seasons: [
+      { months: [11, 12, 1], hours: [{ open: hm(9), close: hm(17, 30) }], label: "09:00–17:30 in winter (last entry 16:30; Secret Garden by timed guided tour)" },
+      { months: [6, 7, 8], hours: [{ open: hm(9), close: hm(18, 30) }], label: "09:00–18:30 in summer (last entry 17:30; Secret Garden by timed guided tour)" },
+    ],
     hoursLabel: "09:00–18:00 (Secret Garden by timed guided tour)",
     closedDays: [1],
     closedLabel: "Mondays",
@@ -111,6 +131,10 @@ export const LANDMARKS: Landmark[] = [
     name: "Jongmyo Shrine",
     aliases: ["jongmyo", "jongmyo shrine", "종묘"],
     hours: [{ open: hm(9), close: hm(18) }],
+    seasons: [
+      { months: [11, 12, 1], hours: [{ open: hm(9), close: hm(17, 30) }], label: "09:00–17:30 in winter, guided tours only on most days" },
+      { months: [6, 7, 8], hours: [{ open: hm(9), close: hm(18, 30) }], label: "09:00–18:30 in summer, guided tours only on most days" },
+    ],
     hoursLabel: "09:00–18:00, guided tours only (free, self-guided on Saturdays)",
     closedDays: [2],
     closedLabel: "Tuesdays",
@@ -126,7 +150,8 @@ export const LANDMARKS: Landmark[] = [
     aliases: ["n seoul tower", "namsan tower", "namsan", "seoul tower", "남산타워", "남산", "엔서울타워", "n서울타워", "南山タワー", "Nソウルタワー", "南山塔", "南山首爾塔", "南山首尔塔"],
     hours: [{ open: hm(10), close: hm(23) }],
     hoursLabel: "~10:00–23:00 (observatory; varies seasonally)",
-    note: "Take the Namsan cable car up; sunset and night views over the city. The plaza is open even when the deck isn't.",
+    shut: { from: "2027-01-01", to: "2027-03-31", why: "the observatory is closed for renovation from January through March 2027" },
+    note: "Take the Namsan cable car up; sunset and night views over the city. The plaza cafés and Namsan's free viewpoints are open even when the deck isn't.",
     approx: true,
     lat: 37.5512,
     lng: 126.9882,
@@ -134,8 +159,8 @@ export const LANDMARKS: Landmark[] = [
   {
     name: "Lotte World Tower – Seoul Sky",
     aliases: ["seoul sky", "lotte world tower", "lotte tower", "롯데월드타워", "롯데타워", "서울스카이", "ロッテワールドタワー", "樂天世界塔", "乐天世界塔"],
-    hours: [{ open: hm(10), close: hm(22) }],
-    hoursLabel: "~10:00–22:00 (last entry 21:00)",
+    hours: [{ open: hm(10, 30), close: hm(22) }],
+    hoursLabel: "~10:30–22:00 (last entry 21:00)",
     note: "Observation deck on floors 117–123 of Korea's tallest building, at Jamsil. Glass floor and skywalk.",
     approx: true,
     lat: 37.5126,
@@ -448,8 +473,9 @@ export const LANDMARKS: Landmark[] = [
   {
     name: "National Museum of Korea",
     aliases: ["national museum of korea", "national museum", "국립중앙박물관", "中央博物館", "国立中央博物馆", "国立中央博物館"],
-    hours: [{ open: hm(10), close: hm(18) }],
-    hoursLabel: "10:00–18:00 (Wed & Sat to 21:00)",
+    hours: [{ open: hm(9, 30), close: hm(17, 30) }],
+    lateDays: { days: [3, 6], close: hm(21) },
+    hoursLabel: "09:30–17:30 (Wed & Sat to 21:00)",
     note: "Korea's vast flagship museum in Yongsan — free permanent galleries, the famous gold crowns and the Pensive Bodhisattva. Closed Jan 1, Seollal & Chuseok.",
     approx: true,
     lat: 37.524,
@@ -462,7 +488,8 @@ export const LANDMARKS: Landmark[] = [
     hoursLabel: "09:00–18:00 (last entry 17:30)",
     closedDays: [2],
     closedLabel: "Tuesdays",
-    note: "The former presidential compound behind Gyeongbokgung, opened to the public in 2022. Free, but reserve a time slot online — slots fill up.",
+    shut: { from: "2025-08-01", why: "it is the President's office again; public tours stopped in August 2025 and no reopening date has been announced" },
+    note: "The presidential compound behind Gyeongbokgung. Seochon, Tongin Market and the National Folk Museum are all a short walk away.",
     lat: 37.5866,
     lng: 126.9748,
   },
@@ -747,6 +774,7 @@ export const LANDMARKS: Landmark[] = [
     name: "Namsangol Hanok Village (Seoul)",
     aliases: ["namsangol", "namsangol hanok village", "남산골한옥마을", "남산골 한옥마을"],
     hours: [{ open: hm(9), close: hm(21) }],
+    seasons: [{ months: [11, 12, 1, 2, 3], hours: [{ open: hm(9), close: hm(20) }], label: "09:00–20:00 in winter" }],
     hoursLabel: "09:00–21:00 (Nov–Mar to 20:00)",
     closedDays: [1],
     closedLabel: "Mondays",
@@ -759,6 +787,7 @@ export const LANDMARKS: Landmark[] = [
     name: "Seodaemun Prison History Hall (Seoul)",
     aliases: ["seodaemun prison", "seodaemun", "서대문형무소", "서대문형무소역사관"],
     hours: [{ open: hm(9, 30), close: hm(18) }],
+    seasons: [{ months: [11, 12, 1, 2], hours: [{ open: hm(9, 30), close: hm(17) }], label: "09:30–17:00 in winter" }],
     hoursLabel: "09:30–18:00 (Nov–Feb to 17:00)",
     closedDays: [1],
     closedLabel: "Mondays",
@@ -870,8 +899,42 @@ const hhmm = (min: number): string => `${pad(Math.floor(min / 60))}:${pad(min % 
  * Render a crisp open/closed verdict for a landmark at the given Korea weekday
  * (0 = Sun … 6 = Sat) and minute-of-day. Pure and time-injected so it's testable.
  */
-export function landmarkVerdict(l: Landmark, dow: number, minutes: number): LandmarkVerdict {
-  const tilde = l.approx ? "~" : "";
+const monthKST = (): number => new Date(Date.now() + 9 * 3600_000).getUTCMonth() + 1;
+
+/** The hours in force in a month, and how to say them. */
+export function hoursIn(l: Landmark, month = monthKST()): { hours: HourSpec; label: string } {
+  const s = l.seasons?.find((x) => x.months.includes(month));
+  return s ? { hours: s.hours, label: s.label } : { hours: l.hours, label: l.hoursLabel };
+}
+
+const seoulDay = (): string => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+
+/** Shut to visitors on that day, whatever its hours say. */
+export function shutOn(l: Landmark, day = seoulDay()): string | undefined {
+  return l.shut && day >= l.shut.from && (!l.shut.to || day <= l.shut.to) ? l.shut.why : undefined;
+}
+
+/** A name on a plan or a list that nobody can visit today. */
+export function cannotVisit(name: string, day?: string): boolean {
+  const l = landmarkNamed(name);
+  return Boolean(l && shutOn(l, day));
+}
+
+/** Another day than today: is it a day it opens at all, and when. */
+export function landmarkOnDay(l: Landmark, date: Date, day: string): string {
+  const dow = date.getUTCDay();
+  const { label } = hoursIn(l, date.getUTCMonth() + 1);
+  const shut = shutOn(l, date.toISOString().slice(0, 10));
+  if (shut) return `🔴 Closed ${day} — ${shut}.`;
+  if (l.closedDays?.includes(dow)) return `🔴 Closed ${day} — it is closed on ${l.closedLabel ?? "that day"}.`;
+  return `🟢 Open ${day}: ${label}.`;
+}
+
+export function landmarkVerdict(l: Landmark, dow: number, minutes: number, month = monthKST()): LandmarkVerdict {
+  const tilde = l.approx && !l.seasons ? "~" : "";
+
+  const shut = shutOn(l);
+  if (shut) return { status: "closed", headline: `🔴 Closed to visitors — ${shut}.` };
 
   // Closed for the whole day takes precedence over any time-of-day reasoning.
   if (l.closedDays?.includes(dow)) {
@@ -915,7 +978,8 @@ export function landmarkVerdict(l: Landmark, dow: number, minutes: number): Land
   }
 
   // Explicit gated intervals.
-  const intervals = l.hours;
+  const late = l.lateDays?.days.includes(dow) ? l.lateDays.close : undefined;
+  const intervals = (hoursIn(l, month).hours as Interval[]).map((iv) => (late ? { ...iv, close: Math.max(iv.close, late) } : iv));
   const open = intervals.find((iv) => minutes >= iv.open && minutes < iv.close);
   if (open) {
     return { status: "open", headline: `🟢 Open now (until ${tilde}${hhmm(open.close)}).` };

@@ -25,6 +25,7 @@ import { ETIQUETTE_CARD, ACCESSIBILITY_CARD } from "./culture.js";
 import { BY_MONTH } from "./seasons.js";
 import { CITIES } from "./gettingAround.js";
 import { SEOUL_MALLS, BUSAN_MALLS } from "./malls.js";
+import { currentFacts } from "./facts.js";
 import { setCorpus, type Doc } from "./retrieval.js";
 
 /**
@@ -157,6 +158,10 @@ function staticDocs(): Doc[] {
       area: guide.city,
       text: [guide.city, wordsFromPattern(match), guide.headline, guide.modes.join(" · "), guide.watch].join(" · "),
     });
+  }
+
+  for (const f of currentFacts()) {
+    docs.push({ id: `fact:${f.id}`, kind: "fact", title: f.title, text: [f.title, f.text, f.words].join(" · "), blurb: f.text });
   }
 
   for (const mall of [...SEOUL_MALLS, ...BUSAN_MALLS]) {

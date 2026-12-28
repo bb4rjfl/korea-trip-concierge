@@ -7,6 +7,8 @@ import DOMPurify from "dompurify";
  */
 
 marked.setOptions({ gfm: true, breaks: true });
+// "3시~3시 30분 … 4시~5시" is two ranges, not a line struck through the words between.
+marked.use({ tokenizer: { del: () => undefined } });
 
 // External links open in a new tab, safely.
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {

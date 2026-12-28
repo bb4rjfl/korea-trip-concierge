@@ -7,7 +7,7 @@
  * every entry, open ones first, and says so when we do not hold the hours.
  */
 
-import { LANDMARKS, landmarkVerdict, resolveLandmark, type Landmark, type LandmarkVerdict } from "./landmarks.js";
+import { LANDMARKS, hoursIn, landmarkVerdict, resolveLandmark, type Landmark, type LandmarkVerdict } from "./landmarks.js";
 import { getSeoulDetail, pickConfidentMatch, searchSeoulContent, seoulHoursVerdict } from "./sources/visitseoul.js";
 import { hasKey } from "./env.js";
 import { mapLinks } from "./maplinks.js";
@@ -33,7 +33,7 @@ const NO_HOURS = "⚪ Hours not in our data — check before you go.";
 
 /** "10:00–18:00, closed Mondays" */
 export function hoursOf(l: Landmark): string {
-  return `${l.hoursLabel}${l.closedLabel ? `, closed ${l.closedLabel}` : ""}`;
+  return `${hoursIn(l).label}${l.closedLabel ? `, closed ${l.closedLabel}` : ""}`;
 }
 
 async function statusOf(name: string, dow: number, minutes: number): Promise<{ rank: number; line: string }> {
@@ -107,8 +107,9 @@ const INDOOR = [
 const WORTH_GOING_MIN = 60;
 
 function closesIn(l: Landmark, minutes: number): number {
-  if (!Array.isArray(l.hours)) return Infinity;
-  const now = l.hours.find((h) => minutes >= h.open && minutes < h.close);
+  const { hours } = hoursIn(l);
+  if (!Array.isArray(hours)) return Infinity;
+  const now = hours.find((h) => minutes >= h.open && minutes < h.close);
   return now ? now.close - minutes : 0;
 }
 

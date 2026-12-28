@@ -6,6 +6,8 @@
 import { koreanAddressOf } from "../../src/lib/sources/poi.js";
 import { asksTrainStatus, asksWhatICanEat, dietCard, trainStatusCard } from "../../src/lib/plainAnswers.js";
 import { withFixedText } from "../../src/lib/fixedText.js";
+import { asksAboutOurData, asksHowWeDiffer, HOW_WE_DIFFER, OUR_DATA } from "./aboutUs.js";
+import { agentAvailable, runAgent } from "./agent.js";
 import { executeTool, CATALOG_BY_NAME } from "./catalog.js";
 import { parseToolMarkdown, type Chip } from "./chips.js";
 import { llmDecide, llmEnabled, llmTranslate, type ChatTurn } from "./llm.js";
@@ -15,6 +17,8 @@ import { koreanNameOf, withLocalNames } from "../../src/lib/localNames.js";
 import { englishLeft, wrongLanguage } from "./script.js";
 import { chipText, localPlace, withLocalStations } from "./chipText.js";
 import { landmarkNamed } from "../../src/lib/landmarks.js";
+import { resolvePlaceCoord } from "../../src/lib/places.js";
+import { resolveStationKo } from "../../src/lib/romanize.js";
 import { asksWhichIsOpen, followUp, lastAct, makeAct, topicOf, type Act } from "./followup.js";
 import { openNowCard } from "../../src/lib/openNow.js";
 import { localizeLabels, toTraditional } from "./labels.js";
@@ -28,6 +32,7 @@ import { findPlaceInText } from "../../src/lib/places.js";
 import type { DeviceTask } from "../../src/lib/deviceTask.js";
 import { nearbyTaskFor, routeTaskFor } from "./deviceTask.js";
 import { essentialFor } from "../../src/tools/findForeignerFriendlyStore.js";
+import { inferCategory } from "../../src/tools/searchPlaceForeigner.js";
 import { asksEnglishHospital, hospitalCard } from "../../src/lib/hospitals.js";
 import {
   search as retrieve,
@@ -125,6 +130,8 @@ export function askAgain<T extends { role: string; content: string }>(messages: 
 /** A greeting on its own, or a question about what this service is and does. */
 export function asksAboutUs(text: string): boolean {
   const t = (text ?? "").trim();
+  // "인천공항 근처에서 3시간 정도 뭐 할 수 있어?" is about the airport, not about us.
+  if (t.length > 45 || placeSaid(t) || findPlaceInText(t)) return false;
   return (
     /^(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening)|안녕(?:하세요)?|こんにちは|こんばんは|你好|您好|哈喽)[\s!.?！？。~]*$/i.test(t) ||
     /what (?:can|do) you (?:do|help)|how can you help|what are you|who are you|what is this (?:app|service)|뭐\s*(?:를|을)?\s*할\s*수\s*있|무엇을\s*할\s*수|어떤\s*기능|넌\s*누구|何ができ|何をしてくれ|できることは|あなたは誰|你能做什么|你可以做什么|你会做什么|有什么功能|你是谁/i.test(
@@ -734,6 +741,70 @@ function bannerFirst(task: DeviceTask | undefined, banner: string): DeviceTask |
 /* --------------------------------- pipeline --------------------------------- */
 
 /** A card that is ready to read while its translation is still in flight. */
+/** More in the sentence than a journey or a stop: an hour, a companion, a condition. */
+const MORE_THAN_PLAIN =
+  /\d\s*(?:am\b|pm\b|a\.m|p\.m|:\d\d|시(?!청|장)|時|点|點|hours?\b|시간|小时)|\b(?:tomorrow|tonight|morning|evening|night|late|early|flight|with|without|kids?|child|children|luggage|suitcases?|cheap(?:est|er)?|fastest|elderly|wheelchair|rain(?:ing)?|snow|or|if|but|before|after|should|better|best|worth|cheapest|except|other than|day trip|possible|what time|which time)\b|당일치기|가능|말고|제외|빼고|日帰り|以外|何時に|一日游|一日遊|几点|除了|내일|모레|아침|저녁|새벽|비행기|아이|부모님|휠체어|(?:큰|무거운)\s*짐|캐리어|제일|가장|저렴|싸게|明日|明後日|朝|夜|深夜|子ども|子供|荷物|スーツケース|一番|安い|車椅子|明天|后天|早上|晚上|凌晨|孩子|行李|便宜|最快|轮椅/i;
+
+const ANOTHER = /\b(?:something else|another (?:one|day|plan)|different (?:one|day|plan)|show me (?:others?|another))\b|다른\s*(?:거|것|코스|걸)|他の(?:を|も|コース)|別の|换一个|換一個|换个|其他的/i;
+const A_DAY_OUT = /\b(?:plan|make|build|recommend|suggest)\b.{0,40}\b(?:a|an|one|my|the|full|easy)\s+(?:\w+\s+)?day\b|\b(?:one|1)[- ]day (?:trip|plan|course|itinerary|in)\b|하루\s*(?:코스|일정)|1日\s*コース|一日(?:コース|游|遊|行程)|玩一天|一天.{0,8}(?:安排|行程)/i;
+const NOT_JUST_FOOD = /duty.?free|면세|免税|免稅|카페\s*거리|거리\s*알려|조용|quiet|静か|安静|何時|几点|몇\s*시|what time/i;
+const BACK_THERE = /\b(?:there|nearby|near (?:it|there|that)|around (?:it|there)|that place|the (?:first|second|third|last) one)\b|거기|그\s*근처|그럼.{0,8}근처|そこ|その近く|近くに|那里|那裡|那儿|附近/i;
+const LOST_THERE = /\b(?:lost|stolen|left behind) my\b|(?:지갑|여권|휴대폰|핸드폰|가방).{0,6}(?:잃어|분실|도둑)|(?:財布|パスポート|携帯|スマホ|カバン|鞄).{0,4}(?:なく|落と|盗)|(?:钱包|护照|手机|包).{0,4}(?:丢|不见|被偷)|(?:lost|left|forgot|forgotten).{0,40}\b(?:taxi|cab|bus|subway|train|metro|airport|restaurant|hotel)\b|(?:택시|버스|지하철|기차|공항|식당|호텔).{0,12}(?:두고|놓고|잃어|흘)|(?:タクシー|バス|地下鉄|電車|空港|レストラン).{0,12}(?:忘れ|なくし|落と)|(?:出租车|的士|公交|地铁|火车|机场|餐厅).{0,12}(?:丢|落|忘)/i;
+/** A place somebody could be routed from or to, not the rest of a sentence. */
+const isPlace = (s: unknown): boolean => {
+  const n = String(s ?? "").trim();
+  return !n || Boolean(resolvePlaceCoord(n) || landmarkNamed(n) || resolveStationKo(n));
+};
+/** Asked at a ticket gate, the card at a restaurant till is no answer. */
+const AT_THE_GATE = /subway|metro|station|\bbus\b|t-?money|지하철|역에서|버스|교통카드|地下鉄|駅|バス|地铁|地鐵|公交/i;
+const RAINING = /\brain(?:ing|s|y)?\b|비\s*(?:가\s*)?(?:오|와|온|올)|雨|下雨/i;
+const AN_INTEREST =
+  /\b(?:sea ?food|k-?pop|anime|shopping|cosmetics|hik(?:e|ing)|museums?|art|architecture|night ?life|clubs?|photo|instagram|drama|temples?|street food|coffee|baking|snow|ski|kids?|children|[2-9][- ]?days?|two|three|four|five|week(?:end)?)\b|해산물|케이팝|쇼핑|화장품|등산|박물관|미술|건축|사진|드라마|카페|아이|눈|스키|[2-9]\s*일|[2-9]\s*박|이틀|사흘|海鮮|海鲜|買い物|购物|美術|登山|写真|拍照|子ども|子供|孩子|雪|[2-9２-９二三四五两]\s*(?:泊|日間|天)/i;
+
+/** Their own surroundings, in so many words. */
+const NEAR_THEM = /\b(?:me|my|us|our|here|i am|i'm|where i)\b|내\s|제\s|우리|여기|현재\s*위치|私|ここ|今いる|我|这里|這裡|当前位置/i;
+
+/** One look-up, one card, nothing to weigh: answered at once by the path that needs no model. */
+export function isPlainAsk(text: string, lang: Lang, critical: { tool: string } | null, act: Act | undefined, talking = false): boolean {
+  // "How do I get there?" and "somewhere indoors nearby?" are about what was just said.
+  if (talking && BACK_THERE.test(text)) return false;
+  if (critical?.tool === "trackSubwayArrival") return true;
+  // Cards made for one situation — rain, a declined card, luggage — are the
+  // answer to it, unless the sentence carries more than the situation.
+  // "I left my phone in a taxi" wants the taxi line of a card about everything lost.
+  if (critical?.tool === "explainKoreanService" && LOST_THERE.test(text)) return false;
+  // An island: the answer is a flight, not a pair of stations.
+  if (/jeju|제주|済州|济州|濟州|チェジュ/i.test(text) && routeText(text, lang)?.tool === "getTransitRoute") return false;
+  if (critical && !MORE_THAN_PLAIN.test(text.replace(RAINING, " "))) return !(critical.tool === "explainPayment" && AT_THE_GATE.test(text));
+  // A day in Seoul for these people at this pace is what the course builder does,
+  // and so is moving that day indoors. A day built around an interest is not.
+  const rule = routeText(text, lang);
+  if (act?.tool === "recommendTripCourse" && text.length < 60 && (RAINING.test(text) || ANOTHER.test(text)) && !AN_INTEREST.test(text)) return true;
+  if (!act && A_DAY_OUT.test(text) && !AN_INTEREST.test(text) && (findCity(text) ?? "Seoul") === "Seoul") return true;
+  if (rule?.tool === "recommendTripCourse" && !act && !AN_INTEREST.test(text) && (findCity(text) ?? "Seoul") === "Seoul") return true;
+  if (text.length > (lang === "en" ? 80 : 40) || MORE_THAN_PLAIN.test(text)) return false;
+  const hit = critical ? null : rule;
+  if (!hit) return false;
+  // Somewhere to eat, in one neighbourhood: the map search has the addresses.
+  if (hit.tool === "searchPlaceForeigner") return inferCategory(text) === "food" && !NOT_JUST_FOOD.test(text) && Boolean(hit.args.area);
+  if (hit.tool === "getNowInfo") return Boolean(landmarkNamed(String(hit.args.place ?? "")));
+  if (hit.tool === "getTransitRoute") return isPlace(hit.args.from) && isPlace(hit.args.to);
+  return hit.tool === "trackBusArrival" || hit.tool === "trackSubwayArrival";
+}
+
+/** What the tools read from the traveller's own words, which a model paraphrases away. */
+function preparedArgs(tool: string, given: Record<string, unknown>, history: ChatTurn[], lang: Lang): Record<string, unknown> {
+  const args: Record<string, unknown> = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== "" && v != null));
+  const said = history.filter((h) => h.role === "user").map((h) => h.content);
+  if (CATALOG_BY_NAME.get(tool)?.declaration.parameters.properties.language) args.language = lang;
+  if (tool === "recommendTripCourse") args.notes = [said.slice(-6).join(" · ").slice(0, 600), args.notes].filter(Boolean).join(" · ");
+  if (tool === "trackBusArrival") {
+    const stop = criticalBus(said.at(-1) ?? "");
+    if (stop) args.dropOffStop = stop;
+  }
+  return args;
+}
+
 export interface ChatDraft {
   toolMarkdown: string;
   chips: Chip[];
@@ -810,6 +881,11 @@ ${partial.reply ?? ""}`.trim(),
     return done({ reply: WELCOME[lang], chips: DEFAULT_CHIPS_BY_LANG[lang], meta: { engine: "rules" } });
   }
 
+  const about = asksHowWeDiffer(text) ? HOW_WE_DIFFER : asksAboutOurData(text) ? OUR_DATA : undefined;
+  if (about) {
+    return done({ toolMarkdown: hant ? toTraditional(about[lang]) : about[lang], chips: DEFAULT_CHIPS_BY_LANG[lang], meta: { engine: "rules" } });
+  }
+
   // A calm request for an English-speaking / international hospital wants named
   // hospitals to go to, not just the emergency hotline. A life-threatening case
   // is caught by `urgent` above and gets the ambulance banner instead.
@@ -823,7 +899,7 @@ ${partial.reply ?? ""}`.trim(),
 
   // What to eat with a diet, and whether a train is late: a card of our own.
   const diet = urgent ? undefined : asksWhatICanEat(text);
-  const plainCard = diet ? dietCard(diet) : !urgent && asksTrainStatus(text) ? trainStatusCard() : undefined;
+  const plainCard = diet && !/말고|제외|빼고|other than|except|besides|not in|以外|除了/i.test(text) ? dietCard(diet) : !urgent && asksTrainStatus(text) ? trainStatusCard() : undefined;
   if (plainCard) {
     const shown = localizeLabels(toLocal(plainCard, lang), lang);
     return done({
@@ -883,7 +959,71 @@ ${partial.reply ?? ""}`.trim(),
 
     // Safety- and correctness-critical intents are decided before the model.
     const critical = follow ? null : criticalRoute(text);
-    if (follow) {
+
+    // Everything that is more than "from A to B" or "when does the 146 come" goes
+    // to the concierge, which looks up what it needs and answers the question.
+    // When it cannot, everything below still can.
+    // "Then somewhere indoors nearby?" after an answer means near that, not near them.
+    const nearThem = nearMe && (!history.some((h) => h.role === "assistant") || NEAR_THEM.test(text));
+    if (!follow && !urgent && !nearThem && agentAvailable() && !isPlainAsk(text, lang, critical, act, history.some((h) => h.role === "assistant"))) {
+      onStatus?.({ stage: "routing" });
+      const rule = critical ?? routeText(text, lang);
+      const got = await runAgent(history, lang, {
+        ...(rule && !nearMe ? { guess: { tool: rule.tool, args: preparedArgs(rule.tool, rule.args, history, lang) } } : {}),
+        toLocal: (b) => toLocal(b, lang),
+        onTool: (tool) => onStatus?.({ stage: "tool", tool }),
+        onText: onDraft
+          ? (md) => {
+              const shown = md.replace(/^\s*\[\[card \d+\]\]\s*$/gm, "").trim();
+              onDraft({ toolMarkdown: hant ? toTraditional(shown) : shown, chips: [] });
+            }
+          : undefined,
+        prepare: (tool, args) => preparedArgs(tool, args, history, lang),
+        // A journey from where they stand is planned on the phone, and a board of
+        // arrivals is its own answer.
+        handoff: (tool, args) => {
+          const from = String(args.from ?? "").trim();
+          if (tool === "getTransitRoute") return asksFromHere(text) || ((!from || WHERE_I_AM.test(from)) && !history.some((h) => h.role === "assistant"));
+          return (tool === "trackBusArrival" || tool === "trackSubwayArrival") && !MORE_THAN_PLAIN.test(text);
+        },
+      });
+      if (got?.kind === "answer") {
+        let main: { tool: string; args: Record<string, unknown>; body: string } | undefined;
+        let body = got.text;
+        for (const m of [...body.matchAll(/\[\[card (\d+)\]\]/g)]) {
+          const card = got.lookups[Number(m[1]) - 1];
+          main ??= card;
+          const shown = await localizeAnswer(toLocal(card.body, lang), [], lang, hant);
+          body = body.replace(m[0], () => `\n${shown.body}\n`);
+        }
+        body = body.replace(/\n{3,}/g, "\n\n").trim();
+        const looked = main ?? got.lookups.find((l) => CATALOG_BY_NAME.has(l.tool));
+        // Photos are worth a second, not five: the answer is already on screen.
+        const images = await Promise.race([
+          enrichImages(body.replace(/\[🗺️\]\([^)]*\)/gu, ""), looked && IMAGE_TOOLS.has(looked.tool) ? looked.tool : "searchPlaceForeigner", lang),
+          new Promise<PlaceImage[]>((r) => setTimeout(() => r([]), 1500).unref()),
+        ]);
+        const chips: Chip[] = got.next.map((q) => ({ emoji: "💬", cmdEn: hant ? toTraditional(q) : q }));
+        return done({
+          toolMarkdown: hant ? toTraditional(body) : body,
+          chips: chips.length ? chips : topicChips(lang, act),
+          ...(images.length ? { images } : {}),
+          meta: {
+            engine: "llm",
+            ...(looked ? { tool: looked.tool } : {}),
+            ...(main ? { act: makeAct(main.tool, main.args, placesNamed(main.body, main.tool)) } : {}),
+          },
+        });
+      }
+      if (got?.kind === "handoff") {
+        toolCall = { name: got.tool, args: { ...got.args } };
+        engine = "llm";
+      }
+    }
+
+    if (toolCall) {
+      /* the concierge chose */
+    } else if (follow) {
       toolCall = { name: follow.tool, args: { ...follow.args } };
       engine = "rules";
     } else if (critical) {

@@ -76,7 +76,7 @@ export const CITIES: { match: RegExp; guide: CityMobility }[] = [
         "🚌 **City buses 10 and 11** run the tourist loop in opposite directions and stop at nearly every major site (Bulguksa, Cheomseongdae, Daereungwon).",
         "🚲 **Bicycle rental** near the station and Hwangnidan-gil — the historic centre is flat and compact, and this is how locals suggest you see it.",
         "🚕 **Taxis** are cheap here; Bulguksa to the centre is a modest fare.",
-        "🚄 **KTX arrives at Singyeongju**, which is outside town — take bus 700 or a taxi for the last 20 minutes.",
+        "🚄 **KTX arrives at Gyeongju Station** (formerly Singyeongju), which is outside town — take bus 700 or a taxi for the last 20 minutes.",
       ],
       watch:
         "Seokguram Grotto is up the mountain behind Bulguksa; the connecting bus runs infrequently, so check the return time before you go up.",
