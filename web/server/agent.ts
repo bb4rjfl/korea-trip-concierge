@@ -249,6 +249,24 @@ export function overAList(main: string, toolOf: (n: number) => string | undefine
   return `${first}\n\n${card[0]}`.trim();
 }
 
+const OPEN_NOW = /open (?:right )?now|still open|open (?:late|at this hour)|지금[^.?!]{0,12}(?:연|열|영업|하는)|(?:今|いま)[^。？！]{0,12}(?:開い|営業|やって)|(?:现在|現在)[^。？！]{0,12}(?:开|開|营业|營業)|(?:还|還)(?:开|開|在营业)/i;
+
+/**
+ * Asked for somewhere open now, a list of restaurants looks like the answer. The
+ * search behind it carries no hours, so the answer says so before the list.
+ */
+export function hoursUnknown(main: string, asked: string, lang: Lang, toolOf: (n: number) => string | undefined): string {
+  const card = [...main.matchAll(/\[\[card (\d+)\]\]/g)].find((m) => toolOf(Number(m[1])) === "searchPlaceForeigner");
+  if (!card || !OPEN_NOW.test(asked)) return main;
+  const note = {
+    en: "I can't see today's opening hours for these, so call or check the map link before you go.",
+    ko: "이 가게들의 오늘 영업시간은 확인되지 않았어요. 가기 전에 전화나 지도 링크로 확인해 주세요.",
+    ja: "これらのお店の本日の営業時間は確認できていません。行く前に電話か地図リンクでご確認ください。",
+    zh: "这些店今天的营业时间我无法确认，出发前请打电话或点开地图链接确认。",
+  }[lang];
+  return main.replace(card[0], `${note}\n\n${card[0]}`);
+}
+
 /** A bullet about a place that is not there goes; in a sentence only its map link does. */
 export function withoutPlaces(text: string, gone: string[]): string {
   if (!gone.length) return text;
@@ -466,7 +484,9 @@ export async function runAgent(history: ChatTurn[], lang: Lang, hooks: AgentHook
     const said3 = splitNext(text);
     const next = said3.next.length ? said3.next : splitNext(tidy(reply.text)).next;
     const named = [...text.matchAll(/\[\[(?:fact:? )?([\w-]+)\]\]/g)].map((m) => m[1]);
-    const main = overAList(said3.text.replace(/\s*\[\[(?!card )[^\]]*\]\]/g, "").trim(), (n) => lookups[n - 1]?.tool);
+    const toolOf = (n: number) => lookups[n - 1]?.tool;
+    const listed = overAList(said3.text.replace(/\s*\[\[(?!card )[^\]]*\]\]/g, "").trim(), toolOf);
+    const main = hoursUnknown(listed, users.at(-1) ?? "", lang, toolOf);
     // Its own Korean is welcome — names for a taxi driver — so the reader's
     // language is all that is checked here.
     if (NOT_US.test(main)) {

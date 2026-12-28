@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overAList, sourceLine, splitNext, systemPrompt, unsourced, withPlaceLinks, withoutPlaces } from "../web/server/agent.js";
+import { hoursUnknown, overAList, sourceLine, splitNext, systemPrompt, unsourced, withPlaceLinks, withoutPlaces } from "../web/server/agent.js";
 import { asksAboutOurData, asksHowWeDiffer } from "../web/server/aboutUs.js";
 import { asksAboutUs, isPlainAsk } from "../web/server/orchestrator.js";
 import { criticalRoute } from "../web/server/router.js";
@@ -52,6 +52,16 @@ it("says one thing above a list of restaurants, and leaves other cards alone", (
   expect(overAList(t, () => "searchPlaceForeigner")).toBe("Good barbecue nearby:\n\n[[card 1]]");
   expect(overAList(t, () => "getTransitRoute")).toBe(t);
   expect(overAList("Just words", () => undefined)).toBe("Just words");
+});
+
+it("asked for somewhere open now, says the hours of a list are not known", () => {
+  const list = () => "searchPlaceForeigner";
+  const t = "Nearby:\n\n[[card 1]]";
+  for (const [q, lang] of [["Best BBQ that's open now", "en"], ["지금 영업하는 고깃집", "ko"], ["今開いている焼肉店", "ja"], ["现在营业的烤肉店", "zh"]] as const) {
+    expect(hoursUnknown(t, q, lang, list)).toMatch(/^Nearby:\n\n.{15,}\n\n\[\[card 1\]\]$/);
+  }
+  expect(hoursUnknown(t, "Best BBQ in Hongdae", "en", list)).toBe(t);
+  expect(hoursUnknown(t, "Is it open now?", "en", () => "getNowInfo")).toBe(t);
 });
 
 it("drops the bullet of a place that is not there, and only unlinks it in a sentence", () => {
