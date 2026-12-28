@@ -268,6 +268,46 @@ export function hoursUnknown(main: string, asked: string, lang: Lang, toolOf: (n
   return `${note}\n\n${card[0]}`;
 }
 
+/** What people ask of a restaurant that no listing we have can say, and what to ask at the door instead. */
+const NOT_LISTED: [RegExp, Record<Lang, string>][] = [
+  [/\bsolo\b|\balone\b|by myself|for one\b|single diner|혼밥|혼자|1인|一人(?!前)|ひとり|おひとりさま|独自|一个人|獨自|一個人/i, {
+    en: "These listings don't say which places seat one person, and many barbecue and hot-pot places want an order of at least two portions. Ask at the door: \"1인분 되나요?\" (il-in-bun dwe-na-yo? — can I order for one?)",
+    ko: "이 목록에는 1인 식사가 되는지 나와 있지 않아요. 고깃집·전골집은 2인분부터 받는 곳이 많으니 들어가기 전에 \"1인분 되나요?\"라고 물어보세요.",
+    ja: "この一覧では一人で入れるかどうかは分かりません。焼肉や鍋の店は2人前からのところが多いので、入る前に「1인분 되나요?」（イリンブン デナヨ？＝1人前でもいいですか？）と聞いてください。",
+    zh: "这份列表没有注明哪些店接待一个人用餐，而烤肉店和火锅店很多要两人份起点。进门前请问一句：“1인분 되나요?”（il-in-bun dwe-na-yo？可以点一人份吗？）",
+  }],
+  [/wheelchair|step.?free|휠체어|車椅子|车椅|轮椅|輪椅/i, {
+    en: "These listings don't say which places a wheelchair can get into, so call first or ask at the door: \"휠체어 들어갈 수 있어요?\" (hwil-che-eo deu-reo-gal su i-sseo-yo?)",
+    ko: "이 목록에는 휠체어로 들어갈 수 있는지 나와 있지 않아요. 가기 전에 전화로 \"휠체어 들어갈 수 있어요?\"라고 확인해 주세요.",
+    ja: "この一覧では車椅子で入れるかどうかは分かりません。先に電話するか、入口で「휠체어 들어갈 수 있어요?」（フィルチェオ トゥロガル ス イッソヨ？）と聞いてください。",
+    zh: "这份列表没有注明轮椅能否进入，请先打电话或在门口问：“휠체어 들어갈 수 있어요?”（hwil-che-eo deu-reo-gal su i-sseo-yo？）",
+  }],
+  [/\bkids?\b|child|toddler|\bbaby\b|stroller|high ?chair|아기|아이(?:와|랑|들|가|를)|유아|유모차|子ども|子供|赤ちゃん|ベビーカー|孩子|小孩|宝宝|婴儿|寶寶|嬰兒/i, {
+    en: "These listings don't say which places have a high chair or room for a stroller. Ask at the door: \"아기 의자 있어요?\" (a-gi ui-ja i-sseo-yo? — do you have a high chair?)",
+    ko: "이 목록에는 아기 의자나 유모차 자리가 있는지 나와 있지 않아요. 가기 전에 전화로 확인해 주세요.",
+    ja: "この一覧では子ども椅子やベビーカーの場所があるかどうかは分かりません。入口で「아기 의자 있어요?」（アギ ウィジャ イッソヨ？＝子ども椅子はありますか？）と聞いてください。",
+    zh: "这份列表没有注明哪些店有儿童椅或能放婴儿车，请在门口问：“아기 의자 있어요?”（a-gi ui-ja i-sseo-yo？有儿童椅吗？）",
+  }],
+  [/english[- ](?:menu|speaking|friendly)|menu in english|speaks? english|영어\s*메뉴|日本語メニュー|日本語が通じ|中文菜单|中文菜單/i, {
+    en: "These listings don't say which places have an English menu. Ask \"영어 메뉴 있어요?\" (yeong-eo me-nyu i-sseo-yo?), or type a dish name here and I'll explain it.",
+    ko: "이 목록에는 외국어 메뉴가 있는지 나와 있지 않아요. 가기 전에 전화로 확인해 주세요.",
+    ja: "この一覧では日本語メニューの有無は分かりません。「일본어 메뉴 있어요?」（イルボノ メニュ イッソヨ？）と聞くか、料理名をここに入力していただければ説明します。",
+    zh: "这份列表没有注明哪些店有中文菜单。可以问“중국어 메뉴 있어요?”（jung-gu-geo me-nyu i-sseo-yo？），也可以把菜名发给我，我来解释。",
+  }],
+];
+
+/**
+ * Asked for barbecue for one, the opening line called six ordinary listings
+ * "spots that welcome solo diners". Nothing we looked up says so.
+ */
+export function notListed(main: string, asked: string, lang: Lang, toolOf: (n: number) => string | undefined): string {
+  const card = [...main.matchAll(/\[\[card (\d+)\]\]/g)].find((m) => toolOf(Number(m[1])) === "searchPlaceForeigner");
+  const notes = NOT_LISTED.filter(([re]) => re.test(asked)).map(([, t]) => t[lang]);
+  if (!card || !notes.length || !A_MEAL.test(asked)) return main;
+  return `${notes[0]}\n\n${card[0]}`;
+}
+const A_MEAL = /\beat\b|\beating\b|food|restaurant|\bdin(?:e|er|ers|ing|ner)\b|lunch|breakfast|brunch|\bbbq\b|barbecue|caf[eé]|menu|meal|noodle|chicken|식당|맛집|밥|고기|먹|식사|카페|메뉴|치킨|국수|食べ|食事|レストラン|焼肉|ご飯|カフェ|メニュー|ランチ|吃|餐|饭|飯|烤肉|咖啡|菜/i;
+
 /** A bullet about a place that is not there goes; in a sentence only its map link does. */
 export function withoutPlaces(text: string, gone: string[]): string {
   if (!gone.length) return text;
@@ -487,7 +527,8 @@ export async function runAgent(history: ChatTurn[], lang: Lang, hooks: AgentHook
     const named = [...text.matchAll(/\[\[(?:fact:? )?([\w-]+)\]\]/g)].map((m) => m[1]);
     const toolOf = (n: number) => lookups[n - 1]?.tool;
     const listed = overAList(said3.text.replace(/\s*\[\[(?!card )[^\]]*\]\]/g, "").trim(), toolOf);
-    const main = hoursUnknown(listed, users.at(-1) ?? "", lang, toolOf);
+    const question = users.at(-1) ?? "";
+    const main = hoursUnknown(notListed(listed, question, lang, toolOf), question, lang, toolOf);
     // Its own Korean is welcome — names for a taxi driver — so the reader's
     // language is all that is checked here.
     if (NOT_US.test(main)) {

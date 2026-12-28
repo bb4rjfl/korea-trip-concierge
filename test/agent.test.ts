@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hoursUnknown, overAList, sourceLine, splitNext, systemPrompt, unsourced, withPlaceLinks, withoutPlaces } from "../web/server/agent.js";
+import { hoursUnknown, notListed, overAList, sourceLine, splitNext, systemPrompt, unsourced, withPlaceLinks, withoutPlaces } from "../web/server/agent.js";
 import { asksAboutOurData, asksHowWeDiffer } from "../web/server/aboutUs.js";
 import { asksAboutUs, isPlainAsk } from "../web/server/orchestrator.js";
 import { criticalRoute } from "../web/server/router.js";
@@ -62,6 +62,16 @@ it("asked for somewhere open now, says the hours of a list are not known", () =>
   }
   expect(hoursUnknown(t, "Best BBQ in Hongdae", "en", list)).toBe(t);
   expect(hoursUnknown(t, "Is it open now?", "en", () => "getNowInfo")).toBe(t);
+});
+
+it("asked for something no listing says, says so and what to ask at the door", () => {
+  const list = () => "searchPlaceForeigner";
+  const t = "Spots that welcome solo diners:\n\n[[card 1]]";
+  for (const [q, lang] of [["Good Korean BBQ for a solo diner?", "en"], ["홍대 혼밥 고깃집", "ko"], ["一人で入れる焼肉店", "ja"], ["一个人能吃的烤肉店", "zh"]] as const) {
+    expect(notListed(t, q, lang, list), q).toMatch(/1인분 되나요\?[\s\S]*\n\n\[\[card 1\]\]$/);
+  }
+  expect(notListed(t, "Good BBQ in Hongdae", "en", list)).toBe(t);
+  expect(notListed(t, "Things to do alone in Seoul", "en", list)).toBe(t);
 });
 
 it("drops the bullet of a place that is not there, and only unlinks it in a sentence", () => {
@@ -209,4 +219,11 @@ describe("the board of next trains", () => {
     expect(romanizeText("고려대")).toBe("Korea Univ.");
     expect(romanizeText("강남")).toBe("Gangnam");
   });
+});
+
+it("a station printed in the reader's script is understood when it is typed back", async () => {
+  const { resolveStationFuzzy } = await import("../src/lib/romanize.js");
+  for (const [q, ko] of [["弘大入口", "홍대입구"], ["弘大入口駅", "홍대입구"], ["弘大入口站", "홍대입구"], ["明洞駅", "명동"], ["江南站", "강남"], ["合井", "합정"], ["ハプチョン", "합정"]]) {
+    expect(resolveStationFuzzy(q), q).toMatchObject({ kind: "exact", item: { ko } });
+  }
 });

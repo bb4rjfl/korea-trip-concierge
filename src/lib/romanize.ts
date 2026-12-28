@@ -8,7 +8,7 @@
  */
 
 import SIGNS_RAW from "./data/stationCoords.json" with { type: "json" };
-import { resolveName, type Resolution } from "./fuzzy.js";
+import { cjkToKorean, resolveName, type Resolution } from "./fuzzy.js";
 import { romanizeHangul } from "./hangul.js";
 
 export interface StationPair {
@@ -248,6 +248,11 @@ export function resolveStationFuzzy(input: string): Resolution<StationPair> {
   }
   const sign = SIGN_TO_PAIR.get(bareName(raw));
   if (sign) return { kind: "exact", item: sign };
+  if (/[぀-ヿ㐀-鿿]/.test(raw)) {
+    const ko = cjkToKorean(bareName(raw)).replace(/入口$/, "입구");
+    const near = [ko, `${ko}입구`].find((n) => inTheCapital(n));
+    if (near) return resolveStationFuzzy(near);
+  }
   // Fuzzy fallback (typos, spacing, partial names).
   const known = resolveName(raw, STATIONS, stationKeys, { exact: 0.85, suggest: 0.6, maxSuggest: 3 });
   // "Jeonju" is a city, not a slip of the finger for Eonju: a typo keeps its first letter.
