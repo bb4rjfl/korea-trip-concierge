@@ -14,6 +14,7 @@
 import { landmarkNamed } from "../landmarks.js";
 import { ENV, hasKey } from "../env.js";
 import { fetchJson } from "../http.js";
+import { kakaoNear } from "./kakaoLocal.js";
 import { TtlCache } from "../cache.js";
 import { romanizeHangul } from "../romanize.js";
 import { resolvePlaceCoord } from "../places.js";
@@ -23,7 +24,7 @@ export interface PoiPlace {
   address: string;
   category?: string;
   tel?: string;
-  source: "naver" | "foursquare";
+  source: "naver" | "foursquare" | "kakao";
   /** WGS84, when the provider gave it. */
   lat?: number;
   lng?: number;
@@ -75,7 +76,8 @@ interface NaverResponse {
   items?: NaverItem[];
 }
 
-const stripTags = (s?: string): string => (s ?? "").replace(/<\/?[^>]+>/g, "").trim();
+const stripTags = (s?: string): string =>
+  (s ?? "").replace(/<\/?[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').trim();
 
 /** Translate a Naver Korean category into an English cuisine label (keyword-based). */
 export function translateNaverCategory(cat?: string): string | undefined {
@@ -175,7 +177,7 @@ export function parseFoursquare(json: FsqResponse): PoiPlace[] {
     const rawAddr =
       [loc.address, loc.locality].filter(Boolean).join(", ").trim() ||
       (loc.formatted_address ?? "").trim();
-    const ko = oneName((r.name ?? "").trim());
+    const ko = oneName(stripTags(r.name));
     // Only romanize a name that is PURELY Korean — Foursquare names are often
     // already English (or "English (한글)"), which we leave untouched.
     const pureKorean = /[가-힣]/.test(ko) && !/[A-Za-z]/.test(ko);
@@ -206,6 +208,68 @@ async function foursquareSearch(lat: number, lng: number, query: string, nearest
     },
   });
   return parseFoursquare(json);
+}
+
+// ---------- What the map says now ----------
+
+/** The words on a hospital or pharmacy sign that have an English of their own. */
+const SIGN: [RegExp, string][] = [
+  [/서울대학교어린이병원/g, "Seoul National University Children's Hospital"],
+  [/서울대학교병원/g, "Seoul National University Hospital"],
+  [/국립중앙의료원/g, "National Medical Center"],
+  [/강북삼성/g, "Kangbuk Samsung"],
+  [/적십자/g, " Red Cross"],
+  [/세브란스/g, "Severance"],
+  [/소아전문\s*응급의료센터/g, " children's ER"],
+  [/(?:서울)?권역\s*응급의료센터|응급의료센터|응급진료센터|응급실/g, " ER"],
+  [/대학교/g, " University"],
+  [/병원/g, " Hospital"],
+  [/약국/g, " Pharmacy"],
+  [/우체국/g, " Post Office"],
+];
+
+export function signInEnglish(ko: string): string {
+  const mixed = SIGN.reduce((s, [re, en]) => s.replace(re, en), ko);
+  return romanizeHangul(mixed).replace(/\s{2,}/g, " ").trim();
+}
+
+/**
+ * Something needed close by, off the live map.
+ *
+ * "My 5 year old has a fever, we're near City Hall" was answered with the
+ * emergency room of Seoul Paik Hospital, which shut in August 2023: the
+ * international place database still lists it.
+ */
+export async function kakaoNearest(query: string, at: { lat: number; lng: number }, ask: typeof kakaoNear = kakaoNear): Promise<PoiPlace[]> {
+  const er = query === "응급실";
+  const found = (await ask(query, at, er ? 6000 : 1500)) ?? [];
+  return found
+    // 응급실국물떡볶이 is a tteokbokki chain, and its category carries its name.
+    .filter((d) => !er || /병원/.test(d.category))
+    .map((d) => {
+      const en = signInEnglish(d.name);
+      return {
+        name: en !== d.name ? `${en} (${d.name})` : d.name,
+        address: romanizeAddress(d.address),
+        category: er ? "Emergency room" : undefined,
+        tel: d.phone,
+        source: "kakao" as const,
+        ...inKorea(d.lat, d.lng),
+      };
+    });
+}
+
+/** Places from the international database, minus the ones the map no longer lists there. */
+export async function stillThere(places: PoiPlace[], ask: typeof kakaoNear = kakaoNear): Promise<PoiPlace[]> {
+  const kept = await Promise.all(
+    places.map(async (p) => {
+      const ko = /\(([^()]*[가-힣][^()]*)\)\s*$/.exec(p.name)?.[1] ?? (/[가-힣]/.test(p.name) ? p.name : undefined);
+      if (!ko || p.lat === undefined || p.lng === undefined) return true;
+      const near = await ask(ko, { lat: p.lat, lng: p.lng }, 500, 1500);
+      return near === undefined || near.length > 0;
+    }),
+  );
+  return places.filter((_, i) => kept[i]);
 }
 
 // ---------- Orchestration ----------
@@ -266,12 +330,18 @@ export async function searchForeignerPois(opts: PoiSearchOptions): Promise<PoiPl
     areaKo && !q.includes(areaKo.replace(/역$/, "")) ? `${areaKo} ${q}` : q;
   const naverQuery = /[가-힣]/.test(nativeKo) ? withArea(nativeKo) : `${areaKo ?? opts.area} ${what}`.trim();
   const naver = () => naverSearch(naverQuery);
-  const fsq = () => foursquareSearch(opts.coord!.lat, opts.coord!.lng, what, opts.nearestFirst);
+  // Checked in the order they will be shown, a little deeper than the list needs.
+  const fsq = async () =>
+    stillThere(demoteFranchises(denoise(await foursquareSearch(opts.coord!.lat, opts.coord!.lng, what, opts.nearestFirst)), what).slice(0, limit + 4));
 
   const places = await cache.getOrLoad(key, async () => {
     // Korean keyword → Naver first (deep Korean coverage, converted to English).
     // English keyword → Foursquare first (native English names), by coordinate.
     const koreanQuery = /[가-힣]/.test(opts.area);
+    if (opts.nearestFirst && opts.coord && /[가-힣]|^ATM$/.test(what)) {
+      const now = await kakaoNearest(what, opts.coord);
+      if (now.length) return now;
+    }
     const order = koreanQuery ? [naverOk && naver, fsqOk && fsq] : [fsqOk && fsq, naverOk && naver];
     for (const run of order) {
       if (!run) continue;

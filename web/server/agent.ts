@@ -244,6 +244,7 @@ export function withoutPlaces(text: string, gone: string[]): string {
     .split("\n")
     .filter((l) => !(/^\s*(?:[-*•]|\d+\.)\s/.test(l) && gone.some((g) => l.includes(g)) && [...l.matchAll(/<<([^<>]+)>>/g)].every((m) => gone.includes(m[1].trim()))))
     .map((l) => l.replace(/\s*<<([^<>]+)>>/g, (m, n: string) => (gone.includes(n.trim()) ? "" : m)))
+    .map((l) => l.replace(/\*\*\s*\/\s*:/g, "**:"))
     .join("\n");
 }
 

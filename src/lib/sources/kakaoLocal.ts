@@ -87,3 +87,39 @@ export async function onTheMap(name: string): Promise<boolean | undefined> {
   const shared = [...want].filter((p) => got.has(p)).length;
   return shared / Math.max(1, Math.min(want.size, got.size)) >= 0.5;
 }
+
+export interface KakaoNearby extends KakaoPlace {
+  phone?: string;
+  meters?: number;
+}
+
+/**
+ * What the map lists around a point the traveller named, nearest first.
+ * `undefined` when we could not ask, which is not the same as nothing there.
+ */
+export async function kakaoNear(
+  query: string,
+  at: { lat: number; lng: number },
+  radius: number,
+  timeoutMs = 2500,
+): Promise<KakaoNearby[] | undefined> {
+  if (!hasKey("KAKAO_REST_API_KEY")) return undefined;
+  try {
+    const json = await fetchJson<{ documents?: (KakaoDoc & { phone?: string; distance?: string })[] }>(
+      `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(query)}&x=${at.lng}&y=${at.lat}&radius=${radius}&sort=distance&size=15`,
+      { headers: { Authorization: `KakaoAK ${ENV.KAKAO_REST_API_KEY}` } },
+      timeoutMs,
+    );
+    return (json.documents ?? []).map((d) => ({
+      name: d.place_name ?? "",
+      lat: Number(d.y),
+      lng: Number(d.x),
+      address: d.road_address_name || d.address_name || "",
+      category: d.category_name ?? "",
+      phone: d.phone || undefined,
+      meters: Number(d.distance) || undefined,
+    }));
+  } catch {
+    return undefined;
+  }
+}

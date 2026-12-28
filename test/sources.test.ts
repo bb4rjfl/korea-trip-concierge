@@ -568,3 +568,29 @@ describe("Seoul subway", () => {
     expect(ids.find((i) => i.subwayId === "1003")).toMatchObject({ line: "Line 3", statnId: 1003000331 });
   });
 });
+
+describe("places that have closed", () => {
+  it("are dropped when the map no longer lists them, and kept when it could not be asked", async () => {
+    const { stillThere } = await import("../src/lib/sources/poi.js");
+    const p = (name: string) => ({ name, address: "x", source: "foursquare" as const, lat: 37.5, lng: 127 });
+    const all = [p("Gone (없는집)"), p("Here (있는집)"), p("English only")];
+    const ask = async (q: string) => (q === "없는집" ? [] : [{ name: q, lat: 0, lng: 0, address: "", category: "" }]);
+    expect((await stillThere(all, ask)).map((x) => x.name)).toEqual(["Here (있는집)", "English only"]);
+    expect(await stillThere(all, async () => undefined)).toHaveLength(3);
+  });
+  it("an emergency room is a hospital, not a tteokbokki chain", async () => {
+    const { kakaoNearest } = await import("../src/lib/sources/poi.js");
+    const at = { lat: 37.56, lng: 126.98 };
+    const row = (name: string, category: string) => ({ name, category, address: "서울 종로구 새문안로 29", ...at });
+    const got = await kakaoNearest("응급실", at, async () => [
+      row("응급실국물떡볶이 서울공덕점", "음식점 > 분식 > 떡볶이 > 응급실국물떡볶이"),
+      row("강북삼성병원 응급실", "의료,건강 > 병원 > 응급실"),
+    ]);
+    expect(got.map((p) => p.name)).toEqual(["Kangbuk Samsung Hospital ER (강북삼성병원 응급실)"]);
+  });
+  it("hospital signs read as English", async () => {
+    const { signInEnglish } = await import("../src/lib/sources/poi.js");
+    expect(signInEnglish("강북삼성병원 응급실")).toBe("Kangbuk Samsung Hospital ER");
+    expect(signInEnglish("서울적십자병원 응급실")).toBe("Seoul Red Cross Hospital ER");
+  });
+});
