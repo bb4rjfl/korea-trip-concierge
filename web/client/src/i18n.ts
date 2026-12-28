@@ -62,7 +62,7 @@ export const STRINGS: Record<Lang, Strings> = {
     thinking: "Checking live data…",
     statusRouting: "Understanding your question…",
     statusTool: "Checking live data…",
-    statusLocalizing: "Putting it in your language…",
+    statusLocalizing: "Writing it up…",
     networkError: "Couldn't reach the server. Please try again.",
     offline: "You're offline — answers need a connection. Saved messages are still here.",
     rateLimited: "A little too fast 🙂 Give it a few seconds and try again.",

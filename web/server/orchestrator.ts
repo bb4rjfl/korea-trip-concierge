@@ -919,7 +919,11 @@ ${partial.reply ?? ""}`.trim(),
 
   // What to eat with a diet, and whether a train is late: a card of our own.
   const diet = urgent ? undefined : asksWhatICanEat(text);
-  const plainCard = diet && !/말고|제외|빼고|other than|except|besides|not in|以外|除了/i.test(text) ? dietCard(diet) : !urgent && asksTrainStatus(text) ? trainStatusCard() : undefined;
+  // "Vegetarian — what can we eat at Gwangjang Market?" is about that market, and
+  // is one of the questions on our own first screen.
+  const somewhere = findPlaceInText(text);
+  const thatPlace = Boolean(somewhere) && !findCity(somewhere!.label);
+  const plainCard = diet && !(thatPlace && agentAvailable()) && !/말고|제외|빼고|other than|except|besides|not in|以外|除了/i.test(text) ? dietCard(diet) : !urgent && asksTrainStatus(text) ? trainStatusCard() : undefined;
   if (plainCard) {
     const shown = localizeLabels(toLocal(plainCard, lang), lang);
     return done({

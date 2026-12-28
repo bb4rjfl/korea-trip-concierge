@@ -101,6 +101,8 @@ function renderPositions(r: Extract<SeoulBusPosResult, { status: "ok" }>): strin
     // Two buses at one stop are one place on the map.
     const places = [...new Set(d.at.map((s) => busStopLabel(s.name)))];
     const shown = places.slice(0, 5).map((p) => `  - ${p}`);
+    // A blank line, or the second direction is read as the end of the first one's list.
+    if (lines.at(-1)) lines.push("");
     lines.push(`Toward **${busStopLabel(d.toward)}** — ${d.at.length} ${d.at.length === 1 ? "bus" : "buses"}, now near:`, ...shown);
     if (places.length > shown.length) lines.push(`  - and ${places.length - shown.length} more places`);
   }

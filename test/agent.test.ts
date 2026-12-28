@@ -172,3 +172,13 @@ describe("photos beside an answer", () => {
     expect(placesToPicture("From **Seoul Station** (서울역) [🗺️](https://x) go to **Starfield Library** (별마당도서관) [🗺️](https://x)")).toBe("**1. Starfield Library (별마당도서관)**");
   });
 });
+
+describe("a course in the reader's language", () => {
+  it("keeps no English hour of the day or line number", async () => {
+    const { localizeLabels } = await import("../web/server/labels.js");
+    for (const lang of ["ko", "ja", "zh"] as const) {
+      const out = localizeLabels("👘 Then\n☕ Afternoon\n🏺 Evening\n🍜 Eat\n📸 Photo\n🌅 Morning\n🚇 _Subway Line 3 Anguk Station Exit 3, 364m_", lang);
+      expect(out, lang).not.toMatch(/Then|Afternoon|Evening|Eat|Photo|Morning|Line/);
+    }
+  });
+});
