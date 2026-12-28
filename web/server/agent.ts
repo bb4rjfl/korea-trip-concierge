@@ -264,7 +264,8 @@ export function hoursUnknown(main: string, asked: string, lang: Lang, toolOf: (n
     ja: "これらのお店の本日の営業時間は確認できていません。行く前に電話か地図リンクでご確認ください。",
     zh: "这些店今天的营业时间我无法确认，出发前请打电话或点开地图链接确认。",
   }[lang];
-  return main.replace(card[0], `${note}\n\n${card[0]}`);
+  // In place of the opening line, which had called the same six "open late into the night".
+  return `${note}\n\n${card[0]}`;
 }
 
 /** A bullet about a place that is not there goes; in a sentence only its map link does. */

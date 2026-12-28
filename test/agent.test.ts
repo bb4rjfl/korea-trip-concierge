@@ -58,7 +58,7 @@ it("asked for somewhere open now, says the hours of a list are not known", () =>
   const list = () => "searchPlaceForeigner";
   const t = "Nearby:\n\n[[card 1]]";
   for (const [q, lang] of [["Best BBQ that's open now", "en"], ["지금 영업하는 고깃집", "ko"], ["今開いている焼肉店", "ja"], ["现在营业的烤肉店", "zh"]] as const) {
-    expect(hoursUnknown(t, q, lang, list)).toMatch(/^Nearby:\n\n.{15,}\n\n\[\[card 1\]\]$/);
+    expect(hoursUnknown(t, q, lang, list)).toMatch(/^(?!Nearby).{15,}\n\n\[\[card 1\]\]$/);
   }
   expect(hoursUnknown(t, "Best BBQ in Hongdae", "en", list)).toBe(t);
   expect(hoursUnknown(t, "Is it open now?", "en", () => "getNowInfo")).toBe(t);
@@ -140,5 +140,27 @@ describe("what one card answers, and what needs thinking", () => {
     expect(plain("从首尔到济州岛怎么去？", "zh")).toBe(false);
     expect(plain("I left my phone in a taxi", "en")).toBe(false);
     expect(plain("財布をなくしました。どうすればいい？", "ja")).toBe(false);
+  });
+});
+
+describe("what a ride costs", () => {
+  it("is a question of its own, not a route or a payment card", async () => {
+    const { isPlainAsk } = await import("../web/server/orchestrator.js");
+    const { criticalRoute } = await import("../web/server/router.js");
+    for (const [q, lang] of [
+      ["How much is the KTX from Seoul to Busan?", "en"],
+      ["how much is a taxi from Incheon airport to Myeongdong", "en"],
+      ["What does the subway cost?", "en"],
+      ["서울역에서 부산까지 KTX 얼마야?", "ko"],
+      ["ソウル駅から釜山までKTXでいくら？", "ja"],
+      ["仁川空港から明洞までタクシーでいくら？", "ja"],
+      ["从首尔到釜山坐KTX多少钱？", "zh"],
+    ] as const) {
+      expect(isPlainAsk(q, lang, criticalRoute(q), undefined), q).toBe(false);
+    }
+    expect(isPlainAsk("How do I get from Myeongdong to Hongdae?", "en", null, undefined)).toBe(true);
+    expect(isPlainAsk("명동에서 홍대까지 어떻게 가?", "ko", null, undefined)).toBe(true);
+    const tip = "How much do I tip?";
+    expect(isPlainAsk(tip, "en", criticalRoute(tip), undefined)).toBe(true);
   });
 });

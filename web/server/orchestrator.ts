@@ -750,6 +750,9 @@ const A_DAY_OUT = /\b(?:plan|make|build|recommend|suggest)\b.{0,40}\b(?:a|an|one
 const NOT_JUST_FOOD = /duty.?free|면세|免税|免稅|카페\s*거리|거리\s*알려|조용|quiet|静か|安静|何時|几点|몇\s*시|what time/i;
 const BACK_THERE = /\b(?:there|nearby|near (?:it|there|that)|around (?:it|there)|that place|the (?:first|second|third|last) one)\b|거기|그\s*근처|그럼.{0,8}근처|そこ|その近く|近くに|那里|那裡|那儿|附近/i;
 const LOST_THERE = /\b(?:lost|stolen|left behind) my\b|(?:지갑|여권|휴대폰|핸드폰|가방).{0,6}(?:잃어|분실|도둑)|(?:財布|パスポート|携帯|スマホ|カバン|鞄).{0,4}(?:なく|落と|盗)|(?:钱包|护照|手机|包).{0,4}(?:丢|不见|被偷)|(?:lost|left|forgot|forgotten).{0,40}\b(?:taxi|cab|bus|subway|train|metro|airport|restaurant|hotel)\b|(?:택시|버스|지하철|기차|공항|식당|호텔).{0,12}(?:두고|놓고|잃어|흘)|(?:タクシー|バス|地下鉄|電車|空港|レストラン).{0,12}(?:忘れ|なくし|落と)|(?:出租车|的士|公交|地铁|火车|机场|餐厅).{0,12}(?:丢|落|忘)/i;
+/** What a ride costs. A route card answers which line to take, and a payment card which cards work. */
+const A_FARE =
+  /\bhow much\b|\b(?:cost|costs|fares?|prices?)\b|얼마(?!나\s*걸)|요금|가격|비용|いくら|料金|運賃|値段|多少钱|多少錢|票价|票價|车费|車費|费用|費用/i;
 /** A place somebody could be routed from or to, not the rest of a sentence. */
 const isPlace = (s: unknown): boolean => {
   const n = String(s ?? "").trim();
@@ -769,6 +772,8 @@ export function isPlainAsk(text: string, lang: Lang, critical: { tool: string } 
   // "How do I get there?" and "somewhere indoors nearby?" are about what was just said.
   if (talking && BACK_THERE.test(text)) return false;
   if (critical?.tool === "trackSubwayArrival") return true;
+  // "KTX from Seoul to Busan, how much?" names two places and is not asking the way.
+  if (A_FARE.test(text) && !/\btip|팁|チップ|小[费費]/i.test(text)) return false;
   // Cards made for one situation — rain, a declined card, luggage — are the
   // answer to it, unless the sentence carries more than the situation.
   // "I left my phone in a taxi" wants the taxi line of a card about everything lost.
