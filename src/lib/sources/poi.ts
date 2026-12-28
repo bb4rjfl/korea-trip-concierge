@@ -104,6 +104,12 @@ const WRITTEN = new Map<string, string>();
 /** The Korean address behind one we romanized. */
 export const koreanAddressOf = (roman: string): string | undefined => WRITTEN.get(roman.trim());
 
+/** Note how a romanized address is written, for a Korean reader. */
+export function writtenAs(roman: string, ko: string): void {
+  if (WRITTEN.size > 5000) WRITTEN.clear();
+  if (/[가-힣]/.test(ko)) WRITTEN.set(roman.trim(), ko.trim());
+}
+
 /** Korean address → readable English-ish: drop admin/floor noise, then transliterate. */
 function romanizeAddress(ko: string): string {
   const cleaned = (ko ?? "")
@@ -116,8 +122,7 @@ function romanizeAddress(ko: string): string {
   const opens = (out.match(/\(/g) ?? []).length;
   const closes = (out.match(/\)/g) ?? []).length;
   if (opens > closes) out = out.replace(/\s*\([^)]*$/, "").trim(); // drop the dangling fragment
-  if (WRITTEN.size > 5000) WRITTEN.clear();
-  if (/[가-힣]/.test(ko ?? "")) WRITTEN.set(out, ko.trim());
+  writtenAs(out, ko ?? "");
   return out;
 }
 

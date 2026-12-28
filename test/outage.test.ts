@@ -64,6 +64,13 @@ describe("festivals in the place they asked about", () => {
     expect(away.map((x) => x.title)).toEqual(["Suseong Lights", "Gwanghwamun Market"]);
     expect(festivalsNear(list, undefined).here).toHaveLength(3);
   });
+  it("the city in the question is the city searched", async () => {
+    const { criticalRoute } = await import("../web/server/router.js");
+    for (const q of ["이번 주 서울 축제 알려줘", "What festivals are on in Seoul this week?", "首尔这周有什么节日活动？", "今週ソウルでお祭りはありますか？"]) {
+      expect(String(criticalRoute(q)?.args.area), q).toMatch(/seoul|서울|ソウル|首尔/i);
+    }
+    expect(criticalRoute("What festivals are on this week?")?.args.area).toBeUndefined();
+  });
   it("this week is seven days in four languages", () => {
     for (const q of ["festivals this week", "이번 주 축제", "今週のお祭り", "这周有什么活动", "這個週末"]) {
       expect(datesAsked(q, "2026-12-28"), q).toEqual({ from: "20261228", to: "20270104" });

@@ -617,7 +617,8 @@ export function criticalRoute(text: string): RouteHit | null {
     return { tool: "searchPlaceForeigner", args: { query: t.slice(0, 120) } };
   }
   if (asksAboutEvents(t)) {
-    return { tool: "searchPlaceForeigner", args: { query: t.slice(0, 120) } };
+    const area = findCity(t) ?? areaIn(t);
+    return { tool: "searchPlaceForeigner", args: { query: t.slice(0, 120), ...(area ? { area } : {}) } };
   }
   if (asksAboutSeason(t)) {
     return { tool: "getWeatherAndAir", args: { when: t.slice(0, 200) } };

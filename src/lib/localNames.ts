@@ -230,6 +230,8 @@ const CITY: Record<string, Local> = {
   Gapyeong: { ko: "가평", ja: "加平", zh: "加平" },
 };
 
+export const cityName = (en: string, lang: "ko" | "ja" | "zh"): string | undefined => CITY[en]?.[lang];
+
 /** Our places' names in the reader's language. Links are left alone. */
 export function withLocalNames(text: string, lang: string): string {
   if (lang !== "ko" && lang !== "ja" && lang !== "zh") return text;
@@ -241,6 +243,8 @@ export function withLocalNames(text: string, lang: string): string {
   // "釜山" beside a name already in the reader's script.
   out = out.replace(/(?<=[가-힣一-鿿ぁ-ヿ]) \((Seoul|Busan|Jeju|Gyeongju|Incheon|Suwon|Sokcho|Yongin|Gapyeong)\)/g, (_, c: string) => `(${CITY[c][lang]})`);
   out = out.replace(/(?<=[가-힣一-鿿ぁ-ヿ]), (Seoul|Busan|Jeju|Gyeongju|Incheon|Suwon|Sokcho)(?=\*\*)/g, (_, c: string) => ` (${CITY[c][lang]})`);
+  // The city in a heading of ours: "🎉 **On around Seoul 12/28–01/04**", "no festival in Busan for".
+  out = out.replace(/(?<=🎉 \*\*On around |lists no festival in )(Seoul|Busan|Jeju|Gyeongju|Incheon|Suwon|Sokcho)(?= )/g, (_, c: string) => CITY[c][lang]);
   // "Myeongdong (명동)" needs no gloss for someone reading Korean.
   return out.replace(/([가-힣一-鿿ぁ-ヿ]{2,}) \(\1\)/g, "$1");
 }

@@ -32,7 +32,7 @@ import { findPlaceInText } from "../../src/lib/places.js";
 import type { DeviceTask } from "../../src/lib/deviceTask.js";
 import { nearbyTaskFor, routeTaskFor } from "./deviceTask.js";
 import { essentialFor } from "../../src/tools/findForeignerFriendlyStore.js";
-import { inferCategory } from "../../src/tools/searchPlaceForeigner.js";
+import { asksAboutEvents, inferCategory } from "../../src/tools/searchPlaceForeigner.js";
 import { asksEnglishHospital, hospitalCard } from "../../src/lib/hospitals.js";
 import {
   search as retrieve,
@@ -379,7 +379,8 @@ async function localizeAnswer(
   }
 
   const chipList = needsLabel.map(({ c }, n) => `${n + 1}. ${c.cmdEn}`).join("\n");
-  const packed = `${body}\n\n${CHIP_MARKER}\n${chipList}`;
+  // Our own sentences first, in the wording we checked; what is left is translated.
+  const packed = `${localizeLabels(body, lang)}\n\n${CHIP_MARKER}\n${chipList}`;
   const translated = await llmTranslate(packed, lang, 9000, traditional);
   if (!translated || !translated.includes(CHIP_MARKER)) {
     // Fall back to translating the body alone rather than shipping a mangled mix.
@@ -1303,6 +1304,8 @@ ${partial.reply ?? ""}`.trim(),
     // Place search keeps its tidied query for the API and gets the sentence too,
     // because the tidying is where "exhausted from shopping" goes missing.
     if (toolCall.name === "searchPlaceForeigner" && !follow && text.trim()) filled.said = text.trim();
+    // The tourism board keeps a festival list in each language; a Korean reader was given the English one.
+    if (toolCall.name === "searchPlaceForeigner" && asksAboutEvents(text)) filled.language = lang;
 
     if (toolCall.name === "explainPayment" && !follow && text.trim()) filled.situation = text.trim();
     if (toolCall.name === "explainKoreanService" && !follow && text.trim()) filled.service = text.trim();

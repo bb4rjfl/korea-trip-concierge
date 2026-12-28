@@ -9,7 +9,7 @@
  */
 
 import type { Lang } from "./router.js";
-import { withLocalNames } from "../../src/lib/localNames.js";
+import { cityName, withLocalNames } from "../../src/lib/localNames.js";
 import { STATIONS } from "../../src/lib/places.js";
 
 type Row = [RegExp, string, string, string];
@@ -24,6 +24,7 @@ const row = (en: string, ko: string, ja: string, zh: string): Row => [
 
 /** $1, $2: the places, already in the reader's language. */
 const ROWS: Row[] = [
+  [/^Where do foreign cards work to eat here\?$/, "외국 카드 되는 식당은 어디예요?", "海外カードが使える飲食店はどこ？", "哪些餐厅可以刷外国卡？"],
   row("How do I get from {} to {}?", "$1에서 $2까지 어떻게 가?", "$1から$2への行き方は？", "从$1到$2怎么走？"),
   row("Route from {} to {} by bus", "$1에서 $2까지 버스로 어떻게 가?", "$1から$2までバスで行くには？", "从$1到$2坐公交怎么走？"),
   row("Route from {} to {} by subway", "$1에서 $2까지 지하철로 어떻게 가?", "$1から$2まで地下鉄で行くには？", "从$1到$2坐地铁怎么走？"),
@@ -77,6 +78,8 @@ const STATION_BY_EN = new Map(STATIONS.map((s) => [s.e.toLowerCase(), s]));
 /** A place inside a button: ours by its own name, a station by its sign, anything else as it is. */
 export function localPlace(name: string, lang: Lang): string {
   if (lang === "en") return name;
+  const city = cityName(name, lang);
+  if (city) return city;
   // "Mokmyeok Sanbang (목멱산방)": only a Korean reader can do without the first half.
   const sign = /^[^가-힣]+\(([^()]*[가-힣][^()]*)\)$/.exec(name)?.[1];
   if (sign) return lang === "ko" ? sign : name;

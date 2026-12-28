@@ -17,6 +17,7 @@ import { ENV } from "../env.js";
 import { portalJson } from "./dataGoKr.js";
 import { TtlCache } from "../cache.js";
 import { romanizeHangul } from "../romanize.js";
+import { writtenAs } from "./poi.js";
 
 const API_HOST = "http://apis.data.go.kr/B551011";
 const MOBILE_APP = "KoreaTripConcierge";
@@ -150,7 +151,9 @@ export function parsePlaces(json: TourApiResponse, lang: Lang = "en"): Place[] {
     if (lang === "ko") {
       const roman = romanizeHangul(title);
       if (roman && roman !== title) title = `${roman} (${title})`;
+      const ko = address;
       address = romanizeHangul(address);
+      writtenAs(address, ko);
     }
     return {
       title,
