@@ -327,6 +327,8 @@ export function App() {
         const f = await fixing;
         const drawn = await onThisPhone(res.device, f);
         if (drawn) {
+          // It found them this time; "couldn't get your location" is about the time before.
+          setNotice(null);
           setMsgs([...nextMsgs, { ...drawn, act: res.meta?.act }]);
           return;
         }
@@ -340,7 +342,8 @@ export function App() {
           content,
           chips: res.chips ?? [],
           images: res.images,
-          isMarkdown: Boolean(res.toolMarkdown),
+          // A short reply is written the same way: "**Where are you right now?**" was showing its asterisks.
+          isMarkdown: true,
           act: res.meta?.act,
         },
       ]);

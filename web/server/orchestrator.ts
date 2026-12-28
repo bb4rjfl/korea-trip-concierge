@@ -492,6 +492,19 @@ async function enrichImages(body: string, tool: string | undefined, lang: Lang):
 }
 
 /**
+ * The places an answer in prose sends somebody to: bold, with a map beside them.
+ * A bold "Mugunghwa-ho (train)" is not one, and was illustrated with a village
+ * station somewhere. Neither is a stop they only change at.
+ */
+export function placesToPicture(body: string): string {
+  return [...body.matchAll(/\*\*([^*\n]+)\*\*( [(（][^)）\n]*[)）])?\s*\[🗺️\]/gu)]
+    .map((m) => `${m[1]}${m[2] ?? ""}`)
+    .filter((n) => !/station|terminal|airport|역(?:$|[\s)）])|터미널|공항|駅|空港|站|机场|機場/i.test(n))
+    .map((n, i) => `**${i + 1}. ${n}**`)
+    .join("\n");
+}
+
+/**
  * When a follow-up lands on the identical card, say so.
  *
  * "Anything cheaper?" after a restaurant list would re-run the same search and
@@ -1007,7 +1020,7 @@ ${partial.reply ?? ""}`.trim(),
         const looked = main ?? got.lookups.find((l) => CATALOG_BY_NAME.has(l.tool));
         // Photos are worth a second, not five: the answer is already on screen.
         const images = await Promise.race([
-          enrichImages(body.replace(/\[🗺️\]\([^)]*\)/gu, ""), looked && IMAGE_TOOLS.has(looked.tool) ? looked.tool : "searchPlaceForeigner", lang),
+          enrichImages(main ? body.replace(/\[🗺️\]\([^)]*\)/gu, "") : placesToPicture(body), looked && IMAGE_TOOLS.has(looked.tool) ? looked.tool : "searchPlaceForeigner", lang),
           new Promise<PlaceImage[]>((r) => setTimeout(() => r([]), 1500).unref()),
         ]);
         const chips: Chip[] = got.next.map((q) => ({ emoji: "💬", cmdEn: hant ? toTraditional(q) : q }));

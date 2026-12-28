@@ -164,3 +164,11 @@ describe("what a ride costs", () => {
     expect(isPlainAsk(tip, "en", criticalRoute(tip), undefined)).toBe(true);
   });
 });
+
+describe("photos beside an answer", () => {
+  it("are of places it sends you to, not of a train or a station", async () => {
+    const { placesToPicture } = await import("../web/server/orchestrator.js");
+    expect(placesToPicture("- **무궁화호 (기차)**: 편도 ₩28,600")).toBe("");
+    expect(placesToPicture("From **Seoul Station** (서울역) [🗺️](https://x) go to **Starfield Library** (별마당도서관) [🗺️](https://x)")).toBe("**1. Starfield Library (별마당도서관)**");
+  });
+});
