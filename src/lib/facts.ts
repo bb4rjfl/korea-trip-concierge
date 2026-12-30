@@ -278,8 +278,8 @@ export const FACTS: Fact[] = [
   {
     id: "store-medicine",
     title: "Medicine at a convenience store",
-    words: "medicine convenience store CU GS25 7-Eleven painkiller Tylenol ibuprofen fever cold digestive diarrhea headache pharmacy closed night 편의점 약 상비약 타이레놀 해열제 진통제 감기약 소화제 지사제 コンビニ 薬 解熱剤 鎮痛剤 風邪薬 胃薬 下痢止め 便利店 药 退烧药 止痛药 感冒药 肠胃药 止泻药",
-    text: "Convenience stores sell only four kinds of medicine, eleven products in all: a fever and pain reliever (Tylenol, 타이레놀, which is acetaminophen), cold medicine (Pancol A 판콜에이, Panpyrin T 판피린티), digestives (Festal Gold 훼스탈골드, Dr. Bearse 닥터베아제) and pain patches (파스). They do not sell diarrhoea medicine or antacids. For those, for ibuprofen, or for anything else, go to a pharmacy. Cold medicine often contains acetaminophen too, so do not take it together with Tylenol without asking.",
+    words: "child baby kid fever 아이 아기 해열제 子ども 赤ちゃん 发烧 孩子 medicine convenience store CU GS25 7-Eleven painkiller Tylenol ibuprofen fever cold digestive diarrhea headache pharmacy closed night 편의점 약 상비약 타이레놀 해열제 진통제 감기약 소화제 지사제 コンビニ 薬 解熱剤 鎮痛剤 風邪薬 胃薬 下痢止め 便利店 药 退烧药 止痛药 感冒药 肠胃药 止泻药",
+    text: "Convenience stores sell only four kinds of medicine, eleven products in all: a fever and pain reliever (Tylenol, 타이레놀, which is acetaminophen), cold medicine (Pancol A 판콜에이, Panpyrin T 판피린티), digestives (Festal Gold 훼스탈골드, Dr. Bearse 닥터베아제) and pain patches (파스). Name no other product as sold there. The children's Tylenol tablets they used to carry are no longer made: for a child with a fever, go to a pharmacy or call 119 for medical advice (24 hours, interpreters). They do not sell diarrhoea medicine or antacids. For those, for ibuprofen, or for anything else, go to a pharmacy. Cold medicine often contains acetaminophen too, so do not take it together with Tylenol without asking.",
     source: "https://www.mt.co.kr/article/2026122314251057345",
     by: "Money Today (머니투데이)",
     checked: "2026-12-30",

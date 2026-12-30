@@ -268,6 +268,37 @@ export function hoursUnknown(main: string, asked: string, lang: Lang, toolOf: (n
   return `${note}\n\n${card[0]}`;
 }
 
+/** Nineteen replies in twenty have come, or begun, by now; the twentieth can take eleven seconds. */
+const SILENT_MS = 4_500;
+
+/**
+ * One model, and when it has said nothing at all for a while a second one beside
+ * it. Whichever speaks first is the one the traveller hears; the other is
+ * listened to only if that one fails.
+ */
+export async function firstToAnswer<T>(
+  first: (say: (t: string) => void) => Promise<T | null>,
+  second: (say: (t: string) => void) => Promise<T | null>,
+  show: (t: string) => void,
+  silentMs = SILENT_MS,
+): Promise<T | null> {
+  let speaker = -1;
+  const say = (who: number) => (t: string): void => {
+    if (speaker < 0) speaker = who;
+    if (speaker === who) show(t);
+  };
+  const a = first(say(0)).catch(() => null);
+  const early = await Promise.race([a.then((r) => ({ r })), new Promise<undefined>((r) => setTimeout(() => r(undefined), silentMs))]);
+  if (early) return early.r;
+  if (speaker === 0) return a;
+  const b = second(say(1)).catch(() => null);
+  const one = await Promise.race([a.then((r) => ({ r, who: 0 })), b.then((r) => ({ r, who: 1 }))]);
+  // Done, but the other is already on screen: let that one finish.
+  if (one.r && (speaker < 0 || speaker === one.who)) return one.r;
+  const other = await (one.who === 0 ? b : a);
+  return other ?? one.r;
+}
+
 const FACT_IDS = new Set(FACTS.map((f) => f.id));
 /** "[store-medicine]" is the same mark with a bracket short, and was left standing in the answer. */
 export const factTags = (text: string): string => text.replace(/(?<!\[)\[(?:fact:? )?([\w-]+)\](?![\](])/g, (all, id: string) => (FACT_IDS.has(id) ? `[[${id}]]` : all));
@@ -449,21 +480,22 @@ export async function runAgent(history: ChatTurn[], lang: Lang, hooks: AgentHook
     if (left < 2500) return gaveUp("out of time", took);
     const asked = Date.now();
     if (round === ROUNDS - 1) messages.push({ role: "user", content: "(No more look-ups. Answer my last question now, in the same language, with what you have.)" });
-    const ask = (model: string, timeoutMs: number) => converse(
+    const ask = (model: string, timeoutMs: number, onText: (t: string) => void) => converse(
       { messages, ...(round < ROUNDS - 1 ? { tools: tools() } : {}), maxTokens: 3000, temperature: 0.3, model },
-      {
-        timeoutMs,
-        purpose: "agent",
-        onText: (t) => {
-          const now = Date.now();
-          if (!hooks.onText || t.length < 30 || now - shown < 250) return;
-          shown = now;
-          hooks.onText(withPlaceLinks(readable(t), lang));
-        },
-      },
+      { timeoutMs, purpose: "agent", onText },
     );
-    let reply = await ask(MODEL, Math.min(left, 13_000));
-    if (!reply && deadline - Date.now() > 5000) reply = await ask(BACKUP, deadline - Date.now());
+    const show = (t: string): void => {
+      const now = Date.now();
+      if (!hooks.onText || t.length < 30 || now - shown < 250) return;
+      shown = now;
+      hooks.onText(withPlaceLinks(readable(t), lang));
+    };
+    let reply = await firstToAnswer(
+      (say) => ask(MODEL, Math.min(left, 13_000), say),
+      (say) => ask(BACKUP, Math.min(deadline - Date.now(), 13_000), say),
+      show,
+    );
+    if (!reply && deadline - Date.now() > 5000) reply = await ask(BACKUP, deadline - Date.now(), show);
     took.push(`model ${Date.now() - asked}`);
     if (!reply || reply.truncated) return gaveUp(reply ? "cut short" : "no reply", took);
 

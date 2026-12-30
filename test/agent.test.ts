@@ -233,3 +233,34 @@ it("a source mark with a bracket short is still a mark, and other brackets are l
   expect(factTags("Tylenol.\n[store-medicine]")).toBe("Tylenol.\n[[store-medicine]]");
   expect(factTags("[[store-medicine]] [Kakao Map](https://x) [약국] [[card 1]]")).toBe("[[store-medicine]] [Kakao Map](https://x) [약국] [[card 1]]");
 });
+
+describe("a model that says nothing", () => {
+  const after = <T,>(ms: number, v: T, say?: () => void) => new Promise<T>((r) => { if (say) setTimeout(say, ms / 2); setTimeout(() => r(v), ms); });
+
+  it("is not waited for once a second one answers, and costs no second call when it is quick", async () => {
+    const { firstToAnswer } = await import("../web/server/agent.js");
+    let asked = 0;
+    const second = () => { asked++; return after(20, "b"); };
+    expect(await firstToAnswer(() => after(10, "a"), second, () => {}, 40)).toBe("a");
+    expect(asked).toBe(0);
+    expect(await firstToAnswer(() => after(400, "a"), second, () => {}, 40)).toBe("b");
+    expect(asked).toBe(1);
+  });
+
+  it("is left alone once it has begun, and only one of the two is shown", async () => {
+    const { firstToAnswer } = await import("../web/server/agent.js");
+    const shown: string[] = [];
+    let asked = 0;
+    const slowButSpeaking = (say: (t: string) => void) => after(120, "a", () => say("a…"));
+    expect(await firstToAnswer(slowButSpeaking, () => { asked++; return after(5, "b"); }, (t) => shown.push(t), 80)).toBe("a");
+    expect(asked).toBe(0);
+    expect(await firstToAnswer((say) => after(300, "a", () => say("a…")), (say) => after(60, "b", () => say("b…")), (t) => shown.push(t), 20)).toBe("b");
+    expect(shown).toEqual(["a…", "b…"]);
+  });
+
+  it("falls back to whichever did answer", async () => {
+    const { firstToAnswer } = await import("../web/server/agent.js");
+    expect(await firstToAnswer(() => after(90, "a"), () => after(10, null as string | null), () => {}, 20)).toBe("a");
+    expect(await firstToAnswer(() => after(60, null as string | null), () => after(90, "b"), () => {}, 20)).toBe("b");
+  });
+});
