@@ -502,7 +502,7 @@ export const findForeignerFriendlyStore: ToolDef = {
               : "🔴 Closed";
           const tel = p.tel ? ` · ☎ ${p.tel}` : "";
           const name = romanizeHangul(p.name);
-          return `**${i + 1}. ${name && name !== p.name ? `${name} (${p.name})` : p.name}**\n   ${status} · ${(p.m / 1000).toFixed(1)} km from ${area}${tel}\n   ${mapLinksAt(p.name, p.lat, p.lng)}`;
+          return `**${i + 1}. ${name && name !== p.name ? `${name} (${p.name})` : p.name}**\n   ${status} · ${p.m < 950 ? `${Math.max(10, Math.round(p.m / 10) * 10)} m` : `${(p.m / 1000).toFixed(1)} km`} from ${area}${tel}\n   ${mapLinksAt(p.name, p.lat, p.lng)}`;
         });
         return ok(
           [...head, "", when ? `**On ${dayLabel(when)}, open ones first:**` : "**Open now first:**", ...lines, "", "_Hours: National Medical Center pharmacy data (ⓒ국립중앙의료원). Call before you go late at night or on a holiday._"].join("\n"),

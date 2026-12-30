@@ -268,6 +268,10 @@ export function hoursUnknown(main: string, asked: string, lang: Lang, toolOf: (n
   return `${note}\n\n${card[0]}`;
 }
 
+const FACT_IDS = new Set(FACTS.map((f) => f.id));
+/** "[store-medicine]" is the same mark with a bracket short, and was left standing in the answer. */
+export const factTags = (text: string): string => text.replace(/(?<!\[)\[(?:fact:? )?([\w-]+)\](?![\](])/g, (all, id: string) => (FACT_IDS.has(id) ? `[[${id}]]` : all));
+
 /** What people ask of a restaurant that no listing we have can say, and what to ask at the door instead. */
 const NOT_LISTED: [RegExp, Record<Lang, string>][] = [
   [/\bsolo\b|\balone\b|by myself|for one\b|single diner|혼밥|혼자|1인|一人(?!前)|ひとり|おひとりさま|独自|一个人|獨自|一個人/i, {
@@ -522,6 +526,7 @@ export async function runAgent(history: ChatTurn[], lang: Lang, hooks: AgentHook
       const still = unsourced(splitNext(text).text, evidence);
       if (still.length) text = dropLines(text, still);
     }
+    text = factTags(text);
     const said3 = splitNext(text);
     const next = said3.next.length ? said3.next : splitNext(tidy(reply.text)).next;
     const named = [...text.matchAll(/\[\[(?:fact:? )?([\w-]+)\]\]/g)].map((m) => m[1]);

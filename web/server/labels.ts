@@ -316,7 +316,9 @@ const PHRASES: [RegExp, Record<Target, string>][] = [
   [/🔴 Closed that day/gu, { ko: "🔴 그날 휴무", ja: "🔴 その日は休み", zh: "🔴 当天休息" }],
   [/🔴 Closed · opens ([\d:]+) \(a later day\)/gu, { ko: "🔴 영업 종료 · 다음 영업일 $1에 열어요", ja: "🔴 営業時間外 · 次の営業日の$1から", zh: "🔴 已打烊 · 下个营业日$1开门" }],
   [/🔴 Closed · opens ([\d:]+)/gu, { ko: "🔴 아직 닫힘 · $1에 열어요", ja: "🔴 営業時間外 · $1から", zh: "🔴 尚未开门 · $1开门" }],
-  [/(?<=(?:🟢|🔴)[^\n]* · )([\d.]+) km from ([^·\n]+?)(?= ·|$)/gmu, { ko: "$2에서 $1km", ja: "$2から$1km", zh: "距$2$1公里" }],
+  [/(?<=(?:🟢|🔴)[^\n]* · )([\d.]+ k?m) from ([^·\n]+?)(?= ·|$)/gmu, { ko: "$2에서 $1", ja: "$2から$1", zh: "距$2 $1" }],
+  // The need is already in the reader's language by the time it gets here: "약국 in 홍대".
+  [/^(\p{Extended_Pictographic}\uFE0F? )\*\*([^*\nA-Za-z]+) in ([^*\n]+)\*\*$/gmu, { ko: "$1**$3 $2**", ja: "$1**$3の$2**", zh: "$1**$3的$2**" }],
   [/^\*\*Open now first:\*\*$/gm, { ko: "**지금 여는 곳부터:**", ja: "**営業中のところから：**", zh: "**先列正在营业的：**" }],
   [/^\*\*On ([\d-]+)( \(public holiday\))?(?:, ([\d:]+))?, open ones first:\*\*$/gm, { ko: "**$1 $3 기준, 여는 곳부터:**", ja: "**$1 $3 時点、営業しているところから：**", zh: "**$1 $3 的情况，先列营业的：**" }],
   [/_Hours: National Medical Center pharmacy data \(ⓒ국립중앙의료원\)\. Call before you go late at night or on a holiday\._/g, { ko: "_영업시간: 국립중앙의료원 약국 정보(ⓒ국립중앙의료원). 늦은 밤이나 공휴일에는 가기 전에 전화해 보세요._", ja: "_営業時間：国立中央医療院の薬局情報（ⓒ국립중앙의료원）。深夜や祝日は行く前に電話で確認してください。_", zh: "_营业时间：韩国国立中央医疗院药店信息（ⓒ국립중앙의료원）。深夜或节假日前往前请先打电话确认。_" }],

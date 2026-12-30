@@ -136,7 +136,7 @@ describe("a pharmacy at another time than now", () => {
 
   it("leaves no English in the list for other readers", async () => {
     const { localizeLabels } = await import("../web/server/labels.js");
-    const card = ["💊 **Pharmacy in 명동**", "**Open now first:**", "   🟢 **Open now** · until 23:00 · 0.1 km from 명동 · ☎ 02-1", "   🔴 Closed · opens 09:00 (a later day) · 0.2 km from 명동", "**On 2027-01-01 (public holiday), open ones first:**", "   🟢 **Open that day** · 09:00–18:00 · 0.3 km from 명동"].join("\n");
-    for (const lang of ["ko", "ja", "zh"] as const) expect(localizeLabels(card, lang), lang).not.toMatch(/\b(?:Pharmacy|Open|until|from|Closed|opens|first|On)\b/);
+    const card = ["💊 **Pharmacy in 명동**", "**Open now first:**", "   🟢 **Open now** · until 23:00 · 60 m from 명동 · ☎ 02-1", "💊 **약국 in 홍대**", "   🔴 Closed · opens 09:00 (a later day) · 0.2 km from 명동", "**On 2027-01-01 (public holiday), open ones first:**", "   🟢 **Open that day** · 09:00–18:00 · 0.3 km from 명동"].join("\n");
+    for (const lang of ["ko", "ja", "zh"] as const) expect(localizeLabels(card, lang), lang).not.toMatch(/\b(?:Pharmacy|Open|until|from|Closed|opens|first|On|in)\b/);
   });
 });

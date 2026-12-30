@@ -227,3 +227,9 @@ it("a station printed in the reader's script is understood when it is typed back
     expect(resolveStationFuzzy(q), q).toMatchObject({ kind: "exact", item: { ko } });
   }
 });
+
+it("a source mark with a bracket short is still a mark, and other brackets are left alone", async () => {
+  const { factTags } = await import("../web/server/agent.js");
+  expect(factTags("Tylenol.\n[store-medicine]")).toBe("Tylenol.\n[[store-medicine]]");
+  expect(factTags("[[store-medicine]] [Kakao Map](https://x) [약국] [[card 1]]")).toBe("[[store-medicine]] [Kakao Map](https://x) [약국] [[card 1]]");
+});
