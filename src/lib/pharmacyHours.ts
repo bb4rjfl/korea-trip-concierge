@@ -50,10 +50,13 @@ function span(slot: string): [number, number] | undefined {
  * The state of a pharmacy at a moment, given its week and whether today (and
  * yesterday, for hours running past midnight) are public holidays.
  *
+ * `holidayIn(n)` says whether the day n days on is one: on New Year's Eve
+ * "opens tomorrow at 09:00" is wrong for most.
+ *
  * `day` is 0 for Monday … 6 for Sunday, in Korea; `minute` is minutes past
  * midnight, Korea time.
  */
-export function openState(week: WeekHours, day: number, minute: number, holidayToday = false, holidayYesterday = false): OpenState {
+export function openState(week: WeekHours, day: number, minute: number, holidayToday = false, holidayYesterday = false, holidayIn: (ahead: number) => boolean = () => false): OpenState {
   const slots = week.split("|");
   const slotFor = (d: number, holiday: boolean): string => (holiday && slots[7] !== undefined ? slots[7] : (slots[d] ?? "")) || "";
   // Still open from yesterday's late hours?
@@ -69,10 +72,22 @@ export function openState(week: WeekHours, day: number, minute: number, holidayT
   if (today && minute < today[0]) return { open: false, opens: hm(today[0]) };
   // Closed for the rest of today: the next day it opens, within a week.
   for (let ahead = 1; ahead <= 7; ahead++) {
-    const next = span(slotFor((day + ahead) % 7, false));
+    const next = span(slotFor((day + ahead) % 7, holidayIn(ahead)));
     if (next) return { open: false, opens: hm(next[0]), opensLater: true };
   }
   return { open: false };
+}
+
+/** The hours kept on one day, "09:00–18:00", or undefined when shut. */
+export function hoursOn(week: WeekHours, day: number, holiday = false): string | undefined {
+  const slots = week.split("|");
+  const s = span((holiday && slots[7] !== undefined ? slots[7] : slots[day]) ?? "");
+  return s && (s[1] - s[0] >= 24 * 60 - 1 ? "24h" : `${hm(s[0])}–${hm(s[1])}`);
+}
+
+/** The date n days after a YYYYMMDD. */
+export function ymdPlus(ymd: string, n: number): string {
+  return new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8) + n)).toISOString().slice(0, 10).replace(/-/g, "");
 }
 
 /** Korea's weekday (0 = Monday) and minute of the day, for a moment. */

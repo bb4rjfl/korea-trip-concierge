@@ -17,8 +17,9 @@
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { ENV } from "../env.js";
+import type { Moment } from "../moment.js";
 import { koreanHolidayOn } from "../holidays.js";
-import { koreaNow, openState, type WeekHours } from "../pharmacyHours.js";
+import { hoursOn, koreaNow, openState, ymdPlus, type OpenState, type WeekHours } from "../pharmacyHours.js";
 
 /** One pharmacy: WGS84 × 10⁵, name, telephone, and which week of hours it keeps. */
 export type PharmacyRow = [lat5: number, lng5: number, name: string, tel: string, week: number];
@@ -27,7 +28,7 @@ export interface PharmacyFile {
   at: number;
   /** Each distinct week of hours, Monday…Sunday then holidays, "HHMM-HHMM" or "" per slot. */
   weeks: WeekHours[];
-  /** Public holidays in the next few weeks (YYYYMMDD), so the phone reads the holiday hours. */
+  /** Public holidays from yesterday to the next few weeks (YYYYMMDD), so the phone reads the holiday hours. */
   holidays: string[];
   rows: PharmacyRow[];
 }
@@ -87,6 +88,9 @@ async function page(n: number): Promise<{ items: Record<string, string>[]; total
   }
 }
 
+/** The calendar is kept as 2027-01-01, and was being asked for 20270101: no holiday was ever found. */
+export const isHoliday = (ymd: string): boolean => Boolean(koreanHolidayOn(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`));
+
 async function build(): Promise<Built | undefined> {
   if (!ENV.TOUR_API_KEY.trim()) return undefined;
   const weeks: WeekHours[] = [];
@@ -111,12 +115,8 @@ async function build(): Promise<Built | undefined> {
   }
   // A partial read is not a new copy.
   if (!rows.length || (built && rows.length < built.file.rows.length * 0.8)) return built;
-  const holidays: string[] = [];
-  for (let d = 0; d < 21; d++) {
-    const k = new Date(Date.now() + 9 * 3600_000 + d * 24 * 3600_000);
-    const ymd = `${k.getUTCFullYear()}${String(k.getUTCMonth() + 1).padStart(2, "0")}${String(k.getUTCDate()).padStart(2, "0")}`;
-    if (koreanHolidayOn(ymd)) holidays.push(ymd);
-  }
+  const today = koreaNow().ymd;
+  const holidays = Array.from({ length: 21 }, (_, d) => ymdPlus(today, d - 1)).filter(isHoliday);
   const file: PharmacyFile = { at: Date.now(), weeks, holidays, rows };
   const json = Buffer.from(JSON.stringify(file));
   built = {
@@ -148,16 +148,31 @@ export async function pharmacyFile(): Promise<Built | undefined> {
   return built ?? (await building);
 }
 
+const momentIn = (w: Moment) => ({
+  ymd: w.ymd,
+  yesterdayYmd: ymdPlus(w.ymd, -1),
+  day: (new Date(Date.UTC(+w.ymd.slice(0, 4), +w.ymd.slice(4, 6) - 1, +w.ymd.slice(6, 8))).getUTCDay() + 6) % 7,
+  minute: w.minute ?? 0,
+});
+
 /**
  * Pharmacies near a named place, open ones first — for the server's own
  * answers about somewhere the traveller named ("a 24-hour pharmacy in Hongdae").
  */
-export async function pharmaciesNear(lat: number, lng: number, radiusM = 1500, limit = 5) {
+export async function pharmaciesNear(lat: number, lng: number, radiusM = 1500, limit = 5, when?: Moment) {
   const b = await pharmacyFile().catch(() => undefined);
   if (!b) return undefined;
-  const now = koreaNow();
-  const holidayToday = b.file.holidays.includes(now.ymd);
-  const holidayYesterday = b.file.holidays.includes(now.yesterdayYmd);
+  // The moment they asked about, or this one.
+  const now = when ? momentIn(when) : koreaNow();
+  const holidayToday = isHoliday(now.ymd);
+  const stateOf = (week: WeekHours): OpenState & { hours?: string } => {
+    // A day without an hour: open at some point of it, and when.
+    if (when && when.minute === undefined) {
+      const hours = hoursOn(week, now.day, holidayToday);
+      return { open: Boolean(hours), ...(hours ? { hours } : {}) };
+    }
+    return openState(week, now.day, now.minute, holidayToday, isHoliday(now.yesterdayYmd), (n) => isHoliday(ymdPlus(now.ymd, n)));
+  };
   const R = 6371000;
   const near = b.file.rows
     .map(([la, ln, name, tel, w]) => {
@@ -167,7 +182,7 @@ export async function pharmaciesNear(lat: number, lng: number, radiusM = 1500, l
       const dLng = ((pLng - lng) * Math.PI) / 180;
       const h = Math.sin(dLat / 2) ** 2 + Math.cos((lat * Math.PI) / 180) * Math.cos((pLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
       const m = Math.round(2 * R * Math.asin(Math.sqrt(h)));
-      return { name, tel, lat: pLat, lng: pLng, m, state: openState(b.file.weeks[w], now.day, now.minute, holidayToday, holidayYesterday) };
+      return { name, tel, lat: pLat, lng: pLng, m, state: stateOf(b.file.weeks[w]) };
     })
     .filter((p) => p.m <= radiusM)
     .sort((a, b2) => Number(b2.state.open) - Number(a.state.open) || a.m - b2.m);

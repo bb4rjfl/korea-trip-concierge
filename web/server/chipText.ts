@@ -62,6 +62,7 @@ const ROWS: Row[] = [
   row("How do I pay for this?", "이건 어떻게 결제해?", "支払い方法は？", "怎么付款？"),
   row("How do I pay for transit?", "교통비는 어떻게 내?", "交通費の払い方は？", "交通费怎么付？"),
   row("Find a Global ATM near me", "근처 외국인 카드 ATM", "近くの海外カード対応ATM", "附近能用外国卡的ATM"),
+  row("What other essentials are nearby?", "근처에 다른 필수시설은?", "近くにほかの生活施設は？", "附近还有哪些生活设施？"),
   row("Essentials near me", "내 주변 필수시설", "近くの生活施設", "附近的生活设施"),
   row("Find a pharmacy near me", "내 주변 약국", "近くの薬局", "附近的药店"),
   row("Find foreigner-friendly places to eat", "외국인이 가기 좋은 식당", "外国人が入りやすい飲食店", "适合外国人的餐厅"),

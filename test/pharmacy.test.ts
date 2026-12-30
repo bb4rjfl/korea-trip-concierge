@@ -8,7 +8,8 @@
 
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { openState, koreaNow } from "../src/lib/pharmacyHours.js";
-import { parseItems, weekOf } from "../src/lib/sources/pharmacyIndex.js";
+import { momentAsked } from "../src/lib/moment.js";
+import { isHoliday, parseItems, weekOf } from "../src/lib/sources/pharmacyIndex.js";
 import { pickPharmacies, runPharmacies } from "../web/client/src/device/pharmacies.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -105,5 +106,37 @@ describe("the phone's pharmacy card", () => {
     );
     expect(card?.markdown).toMatch(/Open now|Closed/);
     expect(card?.markdown).toMatch(/국립중앙의료원/);
+  });
+});
+
+describe("a pharmacy at another time than now", () => {
+  const NOW = Date.UTC(2026, 11, 30, 6, 0); // Wed 30 Dec 2026, 15:00 in Korea
+
+  it("knows the holidays, New Year's Day and Seollal among them", () => {
+    expect(isHoliday("20270101")).toBe(true);
+    expect(isHoliday("20270207")).toBe(true);
+    expect(isHoliday("20261230")).toBe(false);
+  });
+
+  it("does not promise a holiday morning on its eve", () => {
+    // Thursday 31 December, 20:00; Friday is New Year's Day, then Saturday.
+    const s = openState("0900-1900|0900-1900|0900-1900|0900-1900|0900-1900|1000-1500||", 3, at(20), false, false, (n) => n === 1);
+    expect(s).toEqual({ open: false, opens: "10:00", opensLater: true });
+  });
+
+  it("reads the day and the hour in four languages", () => {
+    const m = (t: string) => momentAsked(t, NOW);
+    for (const t of ["Pharmacy open on January 1st in Myeongdong?", "1월 1일에 여는 약국", "1月1日に開いている薬局", "元旦营业的药店", "2027-01-01"]) expect(m(t), t).toEqual({ ymd: "20270101" });
+    for (const t of ["open late tonight at 11pm in Hongdae", "오늘 밤 11시에 여는 약국", "夜11時に開いている薬局", "今晚11点还开的药店", "23:00"]) expect(m(t), t).toEqual({ ymd: "20261230", minute: 23 * 60 });
+    expect(m("a pharmacy at 1am")).toEqual({ ymd: "20261231", minute: 60 });
+    expect(m("내일 아침 8시 약국")).toEqual({ ymd: "20261231", minute: 480 });
+    expect(m("pharmacy on Sunday")).toEqual({ ymd: "20270103" });
+    for (const t of ["Is there a pharmacy open right now?", "24-hour pharmacy in Hongdae", "24시간 약국", "24小时药店", "near City Hall 시청", "today", "Exit 3"]) expect(m(t), t).toBeUndefined();
+  });
+
+  it("leaves no English in the list for other readers", async () => {
+    const { localizeLabels } = await import("../web/server/labels.js");
+    const card = ["💊 **Pharmacy in 명동**", "**Open now first:**", "   🟢 **Open now** · until 23:00 · 0.1 km from 명동 · ☎ 02-1", "   🔴 Closed · opens 09:00 (a later day) · 0.2 km from 명동", "**On 2027-01-01 (public holiday), open ones first:**", "   🟢 **Open that day** · 09:00–18:00 · 0.3 km from 명동"].join("\n");
+    for (const lang of ["ko", "ja", "zh"] as const) expect(localizeLabels(card, lang), lang).not.toMatch(/\b(?:Pharmacy|Open|until|from|Closed|opens|first|On)\b/);
   });
 });

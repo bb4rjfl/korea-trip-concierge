@@ -28,6 +28,7 @@ import { synthesize } from "./synthesize.js";
 import { getWeather, resolveCity as resolveCityGeo } from "../../src/lib/sources/weatherair.js";
 import { searchPlaces } from "../../src/lib/sources/tourapi.js";
 import { asksNearMe, asksFromHere, placeSaid, withPlace, WHERE_I_AM } from "../../src/lib/here.js";
+import { momentAsked } from "../../src/lib/moment.js";
 import { findPlaceInText } from "../../src/lib/places.js";
 import type { DeviceTask } from "../../src/lib/deviceTask.js";
 import { nearbyTaskFor, routeTaskFor } from "./deviceTask.js";
@@ -1319,6 +1320,8 @@ ${partial.reply ?? ""}`.trim(),
     if (toolCall.name === "findForeignerFriendlyStore") {
       const diets = understand(text).diets.filter((d) => d === "vegan" || d === "vegetarian" || d === "halal");
       if (diets.length > 1) filled.need = diets.join(", ");
+      // The model tidies "on January 1st" away with the rest of the sentence.
+      if (!filled.when && momentAsked(text)) filled.when = text.trim();
     }
 
     // Place search keeps its tidied query for the API and gets the sentence too,

@@ -4,7 +4,8 @@ import { ok, fail } from "../lib/responses.js";
 import { search, confident } from "../lib/retrieval.js";
 import { searchForeignerPois, hasPoiProvider, type PoiPlace } from "../lib/sources/poi.js";
 import { resolvePlaceCoord } from "../lib/places.js";
-import { pharmaciesNear } from "../lib/sources/pharmacyIndex.js";
+import { momentAsked, type Moment } from "../lib/moment.js";
+import { isHoliday, pharmaciesNear } from "../lib/sources/pharmacyIndex.js";
 import { romanizeHangul } from "../lib/romanize.js";
 import { mapLinksAt } from "../lib/maplinks.js";
 import type { Choice } from "../lib/footer.js";
@@ -66,7 +67,7 @@ export const ESSENTIALS: Record<Need, Essential> = {
     label: "Pharmacy",
     emoji: "💊",
     short: "green '약' sign; convenience stores sell basic meds after hours",
-    tip: "A pharmacy is **약국 (yakguk)** — look for a green **약** sign. Pharmacists in tourist areas often speak some English; show symptoms on your phone if needed. Hours are ~09:00–18:00 (some 24h near hospitals). After hours, **convenience stores** sell basic painkillers and digestives.",
+    tip: "A pharmacy is **약국 (yakguk)** — look for a green **약** sign. Pharmacists in tourist areas often speak some English; show symptoms on your phone if needed. Hours are ~09:00–18:00 (some 24h near hospitals). After hours, **convenience stores** sell a few basics: Tylenol, cold medicine, digestives and pain patches.",
     query: "약국",
   },
   convenience: {
@@ -362,6 +363,11 @@ const OVERVIEW_CHOICES: Choice[] = [
   { emoji: "🏪", cmdEn: "Find a convenience store", descEn: "24h card/T-money/ATM" },
 ];
 
+const clock = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+/** "2027-01-01 (public holiday), 23:00" */
+const dayLabel = (w: Moment): string =>
+  `${w.ymd.slice(0, 4)}-${w.ymd.slice(4, 6)}-${w.ymd.slice(6)}${isHoliday(w.ymd) ? " (public holiday)" : ""}${w.minute === undefined ? "" : `, ${clock(w.minute)}`}`;
+
 export const findForeignerFriendlyStore: ToolDef = {
   name: "findForeignerFriendlyStore",
   description:
@@ -382,6 +388,10 @@ export const findForeignerFriendlyStore: ToolDef = {
           "laundry (coin laundry), prayer (prayer room, mosque, halal), or post (sending things home, EMS) " +
           "— synonyms and whole sentences understood. Omit for an overview.",
       ),
+    when: z
+      .string()
+      .optional()
+      .describe("For a pharmacy at another time than now: 'YYYY-MM-DD', 'YYYY-MM-DD HH:MM' or 'HH:MM', Korea time."),
   },
   annotations: {
     title: "Find Foreigner Essentials",
@@ -470,14 +480,20 @@ export const findForeignerFriendlyStore: ToolDef = {
     // was true and no help to someone with a fever at 11pm.
     if (need === "pharmacy") {
       const coord = resolvePlaceCoord(area);
-      const hours = coord ? await pharmaciesNear(coord.lat, coord.lng, 1500, 5).catch(() => undefined) : undefined;
+      const when = momentAsked(String(args.when ?? "")) ?? momentAsked(String(args.need ?? ""));
+      const hours = coord ? await pharmaciesNear(coord.lat, coord.lng, 1500, 5, when).catch(() => undefined) : undefined;
       const open = hours?.filter((p) => p.state.open) ?? [];
       // Late at night the nearest open one may be further off than a walk.
-      const wider = hours && open.length < 2 && coord ? await pharmaciesNear(coord.lat, coord.lng, 5000, 5).catch(() => undefined) : undefined;
+      const wider = hours && open.length < 2 && coord ? await pharmaciesNear(coord.lat, coord.lng, 5000, 5, when).catch(() => undefined) : undefined;
       const list = (wider?.some((p) => p.state.open) ? wider : hours) ?? [];
       if (list.length) {
         const lines = list.map((p, i) => {
-          const status = p.state.open
+          const at = when?.minute === undefined ? "" : clock(when.minute);
+          const status = when && !at
+            ? p.state.hours ? `🟢 **Open that day** · ${p.state.hours}` : "🔴 Closed that day"
+            : when && p.state.open && !p.state.allDay
+            ? `🟢 **Open at ${at}** · until ${p.state.until}`
+            : p.state.open
             ? p.state.allDay
               ? "🟢 **Open 24 hours today**"
               : `🟢 **Open now** · until ${p.state.until}`
@@ -489,7 +505,7 @@ export const findForeignerFriendlyStore: ToolDef = {
           return `**${i + 1}. ${name && name !== p.name ? `${name} (${p.name})` : p.name}**\n   ${status} · ${(p.m / 1000).toFixed(1)} km from ${area}${tel}\n   ${mapLinksAt(p.name, p.lat, p.lng)}`;
         });
         return ok(
-          [...head, "", "**Open now first:**", ...lines, "", "_Hours: National Medical Center pharmacy data (ⓒ국립중앙의료원); call ahead late at night._"].join("\n"),
+          [...head, "", when ? `**On ${dayLabel(when)}, open ones first:**` : "**Open now first:**", ...lines, "", "_Hours: National Medical Center pharmacy data (ⓒ국립중앙의료원). Call before you go late at night or on a holiday._"].join("\n"),
           CHOICES,
         );
       }

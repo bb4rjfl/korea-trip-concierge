@@ -10,7 +10,7 @@
 
 import type { NearbyTask } from "../../../../src/lib/deviceTask.js";
 import { shownOnDevice } from "../../../../src/lib/deviceTask.js";
-import { koreaNow, openState, type OpenState } from "../../../../src/lib/pharmacyHours.js";
+import { koreaNow, openState, type OpenState, ymdPlus } from "../../../../src/lib/pharmacyHours.js";
 import type { Chip } from "../api.js";
 import { sayName } from "./names.js";
 import { DEVICE_STRINGS, distance, fill, walkMinutes, type Lang } from "./strings.js";
@@ -60,7 +60,7 @@ export function pickPharmacies(f: PharmacyFile, at: Fix, now = Date.now()): { li
     if (Math.abs(p.lat - at.lat) > 0.05 || Math.abs(p.lng - at.lng) > 0.06) continue;
     const m = metres(at, p);
     if (m > 5000) continue;
-    all.push({ name, tel, ...p, m, state: openState(f.weeks[w] ?? "", k.day, k.minute, today, yesterday) });
+    all.push({ name, tel, ...p, m, state: openState(f.weeks[w] ?? "", k.day, k.minute, today, yesterday, (n) => f.holidays.includes(ymdPlus(k.ymd, n))) });
   }
   all.sort((a, b) => a.m - b.m);
   const openWithin = (r: number) => all.filter((p) => p.state.open && p.m <= r);
