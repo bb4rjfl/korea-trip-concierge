@@ -8,8 +8,11 @@
 
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { openState, koreaNow } from "../src/lib/pharmacyHours.js";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { momentAsked } from "../src/lib/moment.js";
-import { isHoliday, parseItems, weekOf } from "../src/lib/sources/pharmacyIndex.js";
+import { isHoliday, keptFile, parseItems, weekOf } from "../src/lib/sources/pharmacyIndex.js";
 import { pickPharmacies, runPharmacies } from "../web/client/src/device/pharmacies.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -139,4 +142,14 @@ describe("a pharmacy at another time than now", () => {
     const card = ["💊 **Pharmacy in 명동**", "**Open now first:**", "   🟢 **Open now** · until 23:00 · 60 m from 명동 · ☎ 02-1", "💊 **약국 in 홍대**", "   🔴 Closed · opens 09:00 (a later day) · 0.2 km from 명동", "**On 2027-01-01 (public holiday), open ones first:**", "   🟢 **Open that day** · 09:00–18:00 · 0.3 km from 명동"].join("\n");
     for (const lang of ["ko", "ja", "zh"] as const) expect(localizeLabels(card, lang), lang).not.toMatch(/\b(?:Pharmacy|Open|until|from|Closed|opens|first|On|in)\b/);
   });
+});
+
+it("reads back the copy kept on disk, and takes a broken one for none", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "ktc-ph-")), "p.json");
+  expect(keptFile(path)).toBeUndefined();
+  writeFileSync(path, '{"at":1,"rows":[');
+  expect(keptFile(path)).toBeUndefined();
+  const file = { at: 1, weeks: ["||||||||"], holidays: [], rows: [[3756000, 12698000, "가나약국", "", 0]] };
+  writeFileSync(path, JSON.stringify(file));
+  expect(keptFile(path)).toEqual(file);
 });

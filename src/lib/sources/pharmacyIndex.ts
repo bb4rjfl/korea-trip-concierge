@@ -14,6 +14,8 @@
  * Kakao's directory without hours.
  */
 
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { ENV } from "../env.js";
@@ -91,13 +93,54 @@ async function page(n: number): Promise<{ items: Record<string, string>[]; total
 /** The calendar is kept as 2027-01-01, and was being asked for 20270101: no holiday was ever found. */
 export const isHoliday = (ymd: string): boolean => Boolean(koreanHolidayOn(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`));
 
+function packed(file: PharmacyFile): Built {
+  const json = Buffer.from(JSON.stringify(file));
+  return {
+    at: file.at,
+    file,
+    json,
+    gzip: gzipSync(json, { level: 9 }),
+    etag: `"${createHash("sha1").update(json).digest("base64url").slice(0, 16)}"`,
+  };
+}
+
+/**
+ * Yesterday's copy, kept on disk. For the minute after a restart, and for as long
+ * as the portal was down, "a pharmacy open now" was answered with general advice.
+ */
+const KEPT = (): string => process.env.PHARMACY_CACHE ?? (process.env.VITEST ? "" : resolve(process.cwd(), "eval/.pharmacies.json"));
+
+function keep(json: Buffer): void {
+  const path = KEPT();
+  if (!path) return;
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, json);
+  } catch (err) {
+    console.warn(`[pharmacies] not kept on disk: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** The kept copy, or undefined when there is none worth reading. */
+export function keptFile(path = KEPT()): PharmacyFile | undefined {
+  if (!path) return undefined;
+  try {
+    const f = JSON.parse(readFileSync(path, "utf8")) as PharmacyFile;
+    return f.at > 0 && f.rows?.length && f.weeks?.length && Array.isArray(f.holidays) ? f : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+let lookedOnDisk = false;
+
 async function build(): Promise<Built | undefined> {
   if (!ENV.TOUR_API_KEY.trim()) return undefined;
   const weeks: WeekHours[] = [];
   const weekIndex = new Map<WeekHours, number>();
   const rows: PharmacyRow[] = [];
   for (let n = 1; n <= 40; n++) {
-    const { items, total } = await page(n);
+    const { items, total } = await page(n).catch(() => page(n));
     for (const it of items) {
       const lat = Number(it.wgs84Lat);
       const lng = Number(it.wgs84Lon);
@@ -118,14 +161,8 @@ async function build(): Promise<Built | undefined> {
   const today = koreaNow().ymd;
   const holidays = Array.from({ length: 21 }, (_, d) => ymdPlus(today, d - 1)).filter(isHoliday);
   const file: PharmacyFile = { at: Date.now(), weeks, holidays, rows };
-  const json = Buffer.from(JSON.stringify(file));
-  built = {
-    at: file.at,
-    file,
-    json,
-    gzip: gzipSync(json, { level: 9 }),
-    etag: `"${createHash("sha1").update(json).digest("base64url").slice(0, 16)}"`,
-  };
+  built = packed(file);
+  keep(built.json);
   return built;
 }
 
@@ -135,6 +172,11 @@ let failedAt = 0;
 
 /** The file, rebuilt in the background once a day; undefined while the service is not available to us. */
 export async function pharmacyFile(): Promise<Built | undefined> {
+  if (!built && !lookedOnDisk) {
+    lookedOnDisk = true;
+    const f = keptFile();
+    if (f) built = packed(f);
+  }
   const stale = !built || Date.now() - built.at > MAX_AGE_MS;
   if (stale && !building && Date.now() - failedAt > RETRY_AFTER_MS) {
     building = build()
